@@ -35,21 +35,39 @@ svg text { fill:#172e45 }
 .mono { font-family:Consolas,monospace }
 .clickable { cursor:pointer }
 .clickable:hover rect,.clickable:focus rect { stroke:#00867b; stroke-width:4 }
+#logic { scroll-margin:10px; margin-top:20px }
+#logic article { scroll-margin:90px }
+#logicBar { position:sticky; top:6px; z-index:1; background:#172e45; color:white; padding:12px 16px; border-radius:12px; box-shadow:0 4px 12px #172e452e }
+#logicBar select,#logicBar button { color:#172e45; font-size:16px; min-height:34px; padding:5px 9px }
+#logicBar button:disabled { opacity:.62 }
+#logicBar button[aria-pressed=true] { background:#bcf3e8; border-color:#bcf3e8 }
+#logicBar a { color:#bcf3e8; margin-left:auto }
+#logicBar label { white-space:nowrap }
+#logicTick { font:17px Consolas,monospace }
+.signal-one { fill:white }
+.signal-zero { fill:#465a73 }
+.gate { cursor:help }
+.gate:hover > rect { stroke:#b56311; stroke-width:3 }
+.bit-row { cursor:pointer }
+.bit-row:hover > rect,.bit-row:focus > rect { stroke:#00867b; stroke-width:3 }
+@media(max-width:1100px) { #logic article { scroll-margin:145px } }
+@media(max-width:600px) { #logicBar { gap:8px; padding:10px } #logic article { scroll-margin:194px } }
 @media(max-width:720px) { main { padding:8px } header { padding:15px } .row,form,nav { gap:8px } }
 @page { size:A4 landscape; margin:7mm }
 @media print {
   body,main,article { margin:0; padding:0; background:white; border:0; border-radius:0; box-shadow:none; overflow:visible }
-  main { max-width:none } header { display:none }
+  main { max-width:none } header,#logicBar { display:none }
+  #logic { margin:0; break-before:page }
   article + article { break-before:page }
   svg { width:281mm; min-width:0; height:195.15mm; print-color-adjust:exact }
   .interactive { display:none }
 }
 </style>
 <main>
-<header>
+<header id='top'>
   <div class='row'>
     <h1>BCD-калькулятор · 8421</h1>
-    <nav><a href='#path'>Тракт данных</a><a href='#digit'>Сумматор</a><a href='#fsm'>Управление</a></nav>
+    <nav><a href='#path'>Тракт данных</a><a href='#digit'>Сумматор</a><a href='#fsm'>Управление</a><a href='#logic'><b>Комбинаторы · 0/1</b></a></nav>
     <button id='print'>Печать схемы</button>
   </div>
   <form id='calc'>
@@ -72,6 +90,39 @@ svg text { fill:#172e45 }
 <article id='path'></article>
 <article id='digit'></article>
 <article id='fsm'></article>
+<section id='logic' aria-label='Комбинаторы и двоичные сигналы'>
+  <div class='row' id='logicBar'>
+    <select id='stage' aria-label='Лист с комбинаторами'>
+      <option value='inputs'>04 · Входы АЛУ</option>
+      <option value='sum'>05 · Сумматор</option>
+      <option value='fix'>06 · Коррекция BCD</option>
+      <option value='enable'>07 · Сигналы управления</option>
+      <option value='counter'>08 · Счётчик</option>
+      <option value='transitions'>09 · Переходы автомата</option>
+      <option value='memory'>10 · Память и выход</option>
+      <option value='load'>11 · Загрузка чисел</option>
+      <option value='display'>12 · Индикатор</option>
+    </select>
+    <label>Разряд <select id='place' aria-label='Десятичный разряд от единиц'></select></label>
+    <label>Бит <select id='bit' aria-label='Номер бита в разряде'></select></label>
+    <button id='logicPrev' aria-label='На такт назад'>←</button>
+    <span id='logicTick'></span>
+    <button id='logicNext'>Такт →</button>
+    <button id='logicReset'>К началу</button>
+    <button id='logicEnd'>Итог</button>
+    <button id='logicRemainder' aria-pressed='false' title='Показать остаток вместо частного'>ОСТ</button>
+    <a href='#top'>Ввод чисел ↑</a>
+  </div>
+  <article id='inputs'></article>
+  <article id='sum'></article>
+  <article id='fix'></article>
+  <article id='enable'></article>
+  <article id='counter'></article>
+  <article id='transitions'></article>
+  <article id='memory'></article>
+  <article id='load'></article>
+  <article id='display'></article>
+</section>
 </main>
 <script>
 'use strict';
@@ -184,8 +235,9 @@ function begin(number, title) {
   drawing += '</defs>';
   text(44, 37, 'ЦИФРОВАЯ СХЕМА     /     BCD 8421', 17, 'bold teal');
   text(44, 82, title, 36, 'bold');
-  text(1396, 37, `ЛИСТ  0${page}  /  03`, 17, 'mono bold small', 'end');
-  text(1396, 79, `${run.expression}  =  ${run.answer}     ·     такт ${tick}`, 21, 'bold teal', 'end');
+  text(1396, 37, `ЛИСТ  ${String(page).padStart(2,'0')}  /  12`, 17, 'mono bold small', 'end');
+  const moment = page === 11 ? 'до такта 0' : `такт ${tick}`;
+  text(1396, 79, `${run.expression}  =  ${run.answer}     ·     ${moment}`, 21, 'bold teal', 'end');
   rule('M44 105 H1396');
 }
 function finish(target, note) {
@@ -441,6 +493,440 @@ function controlSheet(frame) {
   finish('fsm','Условия проверяются до фронта CLK. Если запись не указана, регистр хранит значение. Такт 0 соответствует уже выполненной загрузке.');
 }
 
+const subDigits = '₀₁₂₃₄₅₆₇₈₉';
+const gateNames = {AND:'оба входа равны 1', OR:'хотя бы один вход равен 1', XOR:'входы различны', NOT:'вход равен 0'};
+const pin = (name, value) => ({name, value:Number(value), depth:0, leaves:1});
+const tap = (name, packed, index) => pin(name + subDigits[index], (packed >>> index) & 1);
+function logicGate(op, value, ...inputs) {
+  return {op, value, inputs, depth:1+Math.max(...inputs.map(input => input.depth)),
+    leaves:inputs.reduce((total,input) => total+input.leaves,0)};
+}
+const AND = (first,second) => logicGate('AND',first.value & second.value,first,second);
+const OR = (first,second) => logicGate('OR',first.value | second.value,first,second);
+const XOR = (first,second) => logicGate('XOR',first.value ^ second.value,first,second);
+const NOT = input => logicGate('NOT',input.value ^ 1,input);
+const choose = (low,high,select) => OR(AND(low,NOT(select)),AND(high,select));
+const signalColor = signal => signal.value ? teal : '#647991';
+function conductor(route,signal) {
+  drawing += `<path d='${route}' fill='none' stroke='${signalColor(signal)}' stroke-width='${signal.value ? 3.5 : 2.5}' stroke-linejoin='round' ${signal.value ? '' : `stroke-dasharray='6 4'`}/>`;
+}
+function badge(left,top,signal,radius=12) {
+  drawing += `<circle cx='${left}' cy='${top}' r='${radius}' stroke='${signalColor(signal)}' stroke-width='2' fill='${signal.value ? teal : 'white'}'/>`;
+  center(left,top+6,signal.value,18,'mono bold '+(signal.value ? 'signal-one' : 'signal-zero'));
+}
+function symbol(left,top,signal) {
+  const formula = signal.inputs.map(input => input.value).join(', ');
+  drawing += `<g class='gate'><title>${signal.op}(${formula}) = ${signal.value}. Выход 1, если ${gateNames[signal.op]}.</title>`;
+  rect(left,top-19,64,38,signal.value ? mint : light,signalColor(signal),7);
+  center(left+32,top+6,signal.op,18,'bold mono');
+  badge(left+77,top,signal);
+  drawing += '</g>';
+}
+function logicPage(number,title,context) {
+  begin(number,title);
+  text(44,141,context,19,'bold');
+  conductor('M1012 134 h65',pin('',1));
+  badge(1045,134,pin('',1));
+  text(1089,141,'есть сигнал',18,'teal bold');
+  conductor('M1212 134 h65',pin('',0));
+  badge(1245,134,pin('',0));
+  text(1289,141,'нет сигнала',18,'small');
+  rule('M44 161 H1396');
+}
+function panel(left,top,title) {
+  rect(left,top,660,40,light,'none',7);
+  text(left+15,top+27,title,20,'bold');
+}
+function circuit(left,top,height,name,root,width=660) {
+  const start = left+85;
+  const end = left+width-79;
+  const gap = (end-start-24-root.depth*89)/(root.depth+1);
+  const spacing = Math.min(47,(height-6)/root.leaves);
+  const radius = spacing < 28 ? 10.5 : 12;
+  let cursor = top + (height - spacing*(root.leaves-1))/2;
+  function branch(signal) {
+    if (!signal.op) {
+      const level = cursor;
+      cursor += spacing;
+      text(start-19,level+6,signal.name,18,'mono bold','end');
+      badge(start,level,signal,radius);
+      return {right:start+radius,level};
+    }
+    const children = signal.inputs.map(branch);
+    const level = (children[0].level + children.at(-1).level)/2;
+    const entry = start + 12 + gap + (signal.depth-1)*(89+gap);
+    children.forEach(({right,level:source},index) => {
+      const dest = level + (children.length === 1 ? 0 : index ? 10 : -10);
+      const bend = entry - Math.min(24,(entry-right)/2);
+      conductor(`M${right} ${source} H${bend} V${dest} H${entry}`,signal.inputs[index]);
+    });
+    symbol(entry,level,signal);
+    return {right:entry+89,level};
+  }
+  const {right,level} = branch(root);
+  conductor(`M${right} ${level} H${end-12}`,root);
+  badge(end,level,root);
+  text(end+19,level+6,name,18,'bold mono');
+  return pin(name,root.value);
+}
+function logicInputs(frame,cell,action,bit) {
+  const place = subDigits[bit];
+  const swap = pin('SWAP',action.swap);
+  const subtract = pin('SUB',action.subtract);
+  const acc = tap('P',nibble(frame.acc,selected),bit);
+  const operand = tap('B',nibble(run.operand,selected),bit);
+  const source = Array.from({length:4},(_,index) => tap('Y',cell.second,index));
+  logicPage(4,'Комбинаторы: входы АЛУ',`Разряд i = ${selected}   /   бит j = ${bit}   /   вес ${1<<bit}     ·     ${frame.state}     ·     SWAP = ${swap.value}     SUB = ${subtract.value}`);
+  panel(44,184,'1   Обмен входов · повторить для каждого бита');
+  circuit(44,228,181,'X'+place,choose(acc,operand,swap));
+  rule('M44 412 H704');
+  const second = circuit(44,416,181,'Y'+place,choose(operand,acc,swap));
+  panel(736,184,'2   Дополнение до девяти · Z = 9 − Y');
+  const complement = [NOT(source[0]),source[1],XOR(source[2],source[1]),NOT(OR(OR(source[3],source[2]),source[1]))];
+  const offsets = [503,433,338,224];
+  const heights = [85,70,95,114];
+  const inverted = complement.map((root,index) => circuit(736,offsets[index],heights[index],'Z'+subDigits[index],root));
+  panel(44,614,'3   Выбор второго слагаемого');
+  circuit(44,664,200,'T'+place,choose(second,inverted[bit],subtract));
+  panel(736,614,'4   Сигналы разряда · от старшего бита к младшему');
+  const rows = [['X',cell.first],['Y',cell.second],['Z',9-cell.second],['T',cell.operand]];
+  rows.forEach(([name,value],index) => {
+    const top = 689 + index*48;
+    text(776,top+7,name,22,'mono bold');
+    for (let column=0; column<4; column++) {
+      const left = 890+column*100;
+      if (3-column === bit) rect(left-24,top-21,48,42,cream,'none');
+      badge(left,top,tap(name,value,3-column));
+    }
+    text(1312,top+7,`= ${value}`,21,'bold mono');
+  });
+  rule('M44 878 H1396');
+  text(44,913,'SWAP = 1 меняет P и B местами. При SUB = 1 выбирается Z, а в младший разряд подаётся начальный перенос 1.',20);
+  finish('inputs','Читайте слева направо. Одинаковые имена на одном листе обозначают один провод. У AND, OR, XOR по два входа, у NOT — один.');
+}
+function fullAdderRow(index,first,second,carry,correcting,bit) {
+  const top = 312+index*157;
+  const pair = XOR(first,second);
+  const generate = AND(first,second);
+  const sum = XOR(pair,carry);
+  const propagate = AND(pair,carry);
+  const next = OR(propagate,generate);
+  const carryName = (correcting ? 'r' : 'c')+subDigits[index+1];
+  const outName = (correcting ? 'D' : 'S')+subDigits[index];
+  drawing += `<g transform='translate(0 ${top})' class='bit-row' data-bit='${index}' tabindex='0' role='button' aria-label='Бит ${index}' aria-pressed='${index === bit}'>`;
+  rect(44,1,1352,150,index === bit ? '#f0f9f7' : '#f9fbfd',index === bit ? teal : border,9,1.5);
+  center(94,63,`j=${index}`,21,'bold mono');
+  center(94,91,`×${1<<index}`,17,'small mono');
+  for (const [signal,level] of [[first,23],[second,43],[first,101],[second,121]]) {
+    const source = level + (signal === first ? -5 : 5);
+    text(190,source+6,signal.name,18,'bold mono','end');
+    badge(214,source,signal);
+    conductor(`M226 ${source} H263 V${level} H284`,signal);
+  }
+  symbol(284,33,pair);
+  symbol(284,111,generate);
+  conductor('M373 33 H412 V23 H721',pair);
+  conductor('M540 23 V37 Q555 43 540 49 V84 H721',pair);
+  node(540,23,signalColor(pair));
+  text(422,60,carry.name,18,'bold mono','end');
+  badge(445,54,carry);
+  conductor('M457 54 H488 V43 H721',carry);
+  conductor('M633 43 V104 H721',carry);
+  node(633,43,signalColor(carry));
+  symbol(721,33,sum);
+  symbol(721,94,propagate);
+  conductor('M810 33 H1268',sum);
+  conductor('M810 94 H945 V95 H1020',propagate);
+  conductor('M373 111 H396 V132 H967 V115 H1020',generate);
+  symbol(1020,105,next);
+  conductor('M1109 105 H1268',next);
+  badge(1280,33,sum);
+  badge(1280,105,next);
+  text(1303,40,outName,21,'bold mono');
+  text(1303,112,carryName,21,'bold mono');
+  drawing += '</g>';
+  return pin(carryName,next.value);
+}
+function adderSheet(cell,correcting,bit) {
+  const first = correcting ? cell.sum : cell.first;
+  const second = correcting ? 6*cell.correct : cell.operand;
+  const result = correcting ? cell.digit : cell.sum;
+  const prefix = correcting ? 'S' : 'X';
+  const suffix = correcting ? 'G' : 'T';
+  const resultName = correcting ? 'D' : 'S';
+  let carry = pin(correcting ? 'r₀' : 'c₀',correcting ? 0 : cell.carry);
+  logicPage(correcting ? 6 : 5,correcting ? 'Коррекция BCD · Σ2' : 'Двоичный сумматор · Σ1',
+    `Разряд i = ${selected}   /   бит j = ${bit}     ·     ${prefix} = ${bits(first)}      ${suffix} = ${bits(second)}      ${carry.name} = ${carry.value}      ${resultName} = ${bits(result)}`);
+  if (correcting) {
+    const partial = OR(tap('S',first,2),tap('S',first,1));
+    const correction = OR(AND(partial,tap('S',first,3)),pin('K',cell.binaryCarry));
+    circuit(44,165,139,'H',correction,800);
+    text(895,202,'G = 0HH0     ·     H = Cᵢ₊₁',22,'bold mono teal');
+    text(895,239,'H идёт в следующую десятичную ячейку.',19);
+    text(895,272,'Двоичный перенос r₄ от Σ2 отбрасывается.',19);
+  } else {
+    text(44,207,'Четыре однобитных сумматора соединены по переносу c.',23,'bold');
+    text(44,246,'Первые два входа повторены у нижнего AND. Дуга на пересечении означает, что провода не соединены.',19);
+    text(44,282,`c₀ = Cᵢ = ${cell.carry}    ·    c₄ = K = ${cell.binaryCarry}    ·    K и биты S₃, S₂, S₁ идут в схему коррекции на листе 6.`,19,'bold teal');
+  }
+  for (let index=0; index<4; index++) {
+    const incoming = carry;
+    carry = fullAdderRow(index,tap(prefix,first,index),tap(suffix,second,index),carry,correcting,bit);
+    if (index) {
+      const previous = 312+(index-1)*157;
+      conductor(`M1184 ${previous+105} V${previous+154} H445 V${previous+174} q15 6 0 12 V${previous+199}`,incoming);
+      node(1184,previous+105,signalColor(incoming));
+    }
+  }
+  finish(correcting ? 'fix' : 'sum',correcting ? 'G₀ = G₃ = 0, G₁ = G₂ = H. Если H = 1, прибавляется 0110. D₃D₂D₁D₀ — одна десятичная цифра в коде 8421.' : 'В каждом бите: два XOR формируют сумму, два AND и один OR — перенос. Цифры в кружках показывают текущие уровни сигналов.');
+}
+
+const stateNames = ['WAIT','ADD','SUB','REV','MUL','DIV','DONE','ERR'];
+const statePin = (frame,index) => pin('F'+subDigits[index],frame.state === stateNames[index]);
+const any4 = group => OR(OR(group[0],group[1]),OR(group[2],group[3]));
+const four = callback => Array.from({length:4},(_,index) => callback(index));
+function zeroTest(left,name,packed) {
+  const groups = four(index => any4(four(bit => tap(name,nibble(packed,index),bit))));
+  const local = Math.min(3,selected);
+  const flags = groups.map((group,index) => pin(name.toLowerCase()+subDigits[index],group.value));
+  circuit(left,232,150,flags[local].name,groups[local]);
+  return circuit(left,388,150,'Z'+name,NOT(any4(flags)));
+}
+function controlsSheet(frame,action) {
+  const flags = stateNames.map((name,index) => statePin(frame,index));
+  const carry = pin('C₈',action.carry);
+  const local = Math.min(3,selected);
+  logicPage(7,'Разрешение записи и счёта',`Состояние ${frame.state}   /   F${subDigits[stateNames.indexOf(frame.state)]} = 1     ·     B = ${digits(run.operand,4)}     Q = ${digits(frame.counter,4)}     C₈ = ${carry.value}`);
+  panel(44,184,`1   Проверка Q на ноль · показана цифра ${local}`);
+  panel(736,184,`2   Проверка B на ноль · показана цифра ${local}`);
+  const zeroQ = zeroTest(44,'Q',frame.counter);
+  const zeroB = zeroTest(736,'B',run.operand);
+  panel(44,551,'3   Шаг умножения M или деления V');
+  const down = circuit(44,598,91,'M',AND(flags[4],NOT(zeroQ)));
+  const up = circuit(44,689,120,'V',AND(AND(flags[5],NOT(zeroB)),carry));
+  const enable = circuit(44,810,110,'ENQ',OR(down,up));
+  panel(736,551,'4   Режим АЛУ и запись в P');
+  const subtract = circuit(736,598,126,'SUB',OR(OR(flags[2],flags[3]),flags[5]));
+  const write = circuit(736,727,202,'WP',OR(OR(flags[1],flags[3]),OR(AND(flags[2],carry),enable)));
+  finish('enable','qᵢ и bᵢ — ИЛИ четырёх битов цифры i. F₁ = ADD, F₂ = SUB, F₃ = REV, F₄ = MUL, F₅ = DIV (лист 9). SWAP = F₃, UP = F₅.');
+  return {enable,write,subtract};
+}
+function counterStep(digit,direction,enable) {
+  const inputs = four(index => tap('Q',digit,index));
+  const mismatch = OR(XOR(inputs[3],direction),XOR(inputs[0],direction));
+  const limit = NOT(OR(mismatch,OR(inputs[1],inputs[2])));
+  const wrap = AND(enable,pin('L',limit.value));
+  const nextEnable = pin('W',wrap.value);
+  const mask = [pin('0',0),pin('1',1),NOT(direction),direction];
+  let toggle = pin('t₀',enable.value);
+  const rows = inputs.map((input,index) => {
+    const raw = XOR(input,toggle);
+    const advance = AND(toggle,NOT(XOR(input,direction)));
+    const corrected = XOR(raw,AND(nextEnable,mask[index]));
+    toggle = pin('t'+subDigits[index+1],advance.value);
+    return {advance,corrected};
+  });
+  const result = rows.reduce((sum,row,index) => sum | (row.corrected.value<<index),0);
+  return {limit,wrap,rows,result};
+}
+function counterSheet(frame,enable) {
+  const up = pin('UP',frame.state === 'DIV');
+  const local = Math.min(3,selected);
+  const chain = four(index => nibble(frame.counter,index));
+  let step = enable;
+  const stages = chain.map((digit,index) => {
+    const current = pin('e'+subDigits[index],step.value);
+    const stage = counterStep(digit,up,current);
+    step = stage.wrap;
+    return stage;
+  });
+  const {limit,wrap,rows} = stages[local];
+  const next = stages.map(stage => stage.result).reverse().join('');
+  logicPage(8,'Реверсивный счётчик Q',`Цифра Q: i = ${local} из 0…3   /   UP = ${up.value}   /   ENQ = ${enable.value}     ·     ${digits(frame.counter,4)} → ${next}`);
+  panel(44,184,'1   Достигнут предел L: 9 вверх или 0 вниз');
+  circuit(44,232,194,'L',limit);
+  panel(736,184,'2   Перенос или заём W в следующую цифру');
+  circuit(736,232,103,'W',wrap);
+  text(754,363,`e₀ = ENQ     eᵢ₊₁ = W     t₀ = e${subDigits[local]} = ${wrap.inputs[0].value}`,20,'mono bold teal');
+  text(754,400,'В каждом разряде t управляет инверсией текущего бита.',18);
+  panel(44,437,'3   Переключение следующего бита');
+  panel(736,437,'4   Новые биты Q после коррекции');
+  rows.forEach(({advance,corrected},index) => {
+    const top = 480 + index*110;
+    if (index) rule(`M44 ${top} H704 M736 ${top} H1396`);
+    if (index < 3) circuit(44,top,109,'t'+subDigits[index+1],advance);
+    else {
+      text(59,top+36,'Если W = 1, применяем маску XOR:',19,'bold');
+      text(59,top+69,'вверх: 1010 ⊕ 1010 = 0000  (9 → 0);',19,'mono');
+      text(59,top+99,'вниз:  1111 ⊕ 0110 = 1001  (0 → 9).',19,'mono');
+    }
+    circuit(736,top,109,'Q′'+subDigits[index],corrected);
+  });
+  finish('counter','Q хранит четыре цифры. При i ≥ 4 здесь показана цифра 3. Для MUL счёт идёт вниз, для DIV — вверх. При ENQ = 0 значение не меняется.');
+  return next;
+}
+function transitionSheet(frame,action,enable) {
+  const state = stateNames.indexOf(frame.state);
+  const inputs = [2,1,0].map(index => tap('s',state,index));
+  logicPage(9,'Дешифратор и переходы автомата',`s₂s₁s₀ = ${bits(state,3)}   /   ${frame.state}     ·     ПУСК = 0     СБРОС = 0     ·     цикл вычисления`);
+  panel(44,184,'1   Из трёх битов состояния в восемь сигналов F');
+  const inverted = inputs.map((input,index) => {
+    const left = 44+index*220;
+    const signal = NOT(input);
+    text(left+6,264,input.name,18,'mono bold');
+    badge(left+45,258,input);
+    conductor(`M${left+57} 258 h26`,input);
+    symbol(left+83,258,signal);
+    text(left+179,264,'¬'+input.name,18,'mono bold');
+    return pin('¬'+input.name,signal.value);
+  });
+  const flags = stateNames.map((name,index) => {
+    const levels = inputs.map((input,position) => (index & (4>>position)) ? input : inverted[position]);
+    const top = 289+index*81;
+    rule(`M44 ${top} H704`);
+    const flag = circuit(44,top,81,'F'+subDigits[index],AND(AND(levels[0],levels[1]),levels[2]),574);
+    text(641,top+46,name,18,'bold mono '+(flag.value ? 'teal' : 'small'));
+    return flag;
+  });
+  panel(736,184,'2   Ветвление и код на следующем такте');
+  const carry = pin('C₈',action.carry);
+  const reverse = circuit(736,229,99,'R',AND(flags[2],NOT(carry)));
+  const holdDiv = circuit(736,331,117,'J',AND(flags[5],OR(pin('ZB',!run.operand),carry)));
+  rule('M736 457 H1396');
+  const high = circuit(736,466,107,'n₂',NOT(OR(flags[0],reverse)));
+  const middle = circuit(736,575,107,'n₁',NOT(OR(flags[0],enable)));
+  const low = circuit(736,682,123,'n₀',OR(OR(reverse,holdDiv),flags[7]));
+  const next = (high.value<<2)|(middle.value<<1)|low.value;
+  rect(736,816,660,105,mint,'none');
+  text(758,858,`${frame.state}  →  ${stateNames[next]}     ·     n₂n₁n₀ = ${bits(next,3)}`,24,'mono bold teal');
+  text(758,895,'R — сменить порядок вычитания. J — из DIV в DIV или ERR.',18);
+  finish('transitions','При СБРОС загружается 000. При разрешённом ПУСК начальный код задаёт схема на листе 11. До следующего запуска DONE и ERR сохраняются.');
+  return stateNames[next];
+}
+function memorySheet(frame,action,write,bit) {
+  const place = subDigits[bit];
+  const acc = tap('P',nibble(frame.acc,selected),bit);
+  const counter = tap('Q',nibble(frame.counter,selected),bit);
+  const data = tap('D',nibble(action.data,selected),bit);
+  const divide = pin('F÷',run.operation === 'DIV');
+  const remainder = pin('ОСТ',byId('remainder').getAttribute('aria-pressed') === 'true');
+  logicPage(10,'Память и выбор ответа',`Разряд i = ${selected}   /   бит j = ${bit}     ·     P = ${digits(frame.acc,8)}     Q = ${digits(frame.counter,4)}     CLK = 0`);
+  panel(44,184,'1   Вход одного бита P · удержание или запись');
+  const input = circuit(44,231,166,'I',choose(acc,data,write));
+  panel(736,184,'2   Входной каскад · открыт при CLK = 0');
+  const clock = pin('CLK',0);
+  const master = circuit(736,231,166,'M',choose(input,pin('M',input.value),clock));
+  panel(44,417,'3   Выходной каскад · открыт при CLK = 1');
+  circuit(44,462,165,'P'+place,choose(acc,master,clock));
+  panel(736,417,'4   Знак и выбор источника индикации');
+  circuit(736,462,84,'NEG′',OR(pin('NEG',frame.negative),statePin(frame,3)));
+  const select = circuit(736,548,86,'SEL',AND(divide,NOT(remainder)));
+  panel(44,656,'5   Бит ответа O · выбор P или Q');
+  const output = circuit(44,707,169,'O'+place,choose(acc,counter,select));
+  panel(736,656,'6   Разрешение индикации');
+  circuit(736,707,88,'MIN',AND(statePin(frame,6),pin('NEG',frame.negative)));
+  text(750,828,'MIN зажигает «−». Если ON = F₆ = 0, цифры погашены.',19);
+  text(750,863,`Сейчас O${place} = ${output.value}. NEG′ загружается на следующем фронте.`,19);
+  text(44,919,'M и P возвращаются на одноимённые входы своих каскадов. При переходе CLK с 0 на 1 в P копируется сохранённый бит M.',19,'bold');
+  finish('memory','Принцип хранения показан для идеальных логических элементов. В реальной схеме нужны неперекрывающиеся фазы. По ПУСК входы загружаются по листу 1.');
+}
+function loadSheet(bit) {
+  const op = ['ADD','SUB','MUL','DIV'].indexOf(run.operation);
+  const high = tap('OP',op,1);
+  const low = tap('OP',op,0);
+  const input = tap('A',nibble(run.input,selected),bit);
+  const place = subDigits[bit];
+  logicPage(11,'Загрузка операндов по ПУСК',`Перед запуском   /   WAIT   /   OP = ${bits(op,2)} (${run.operation})   /   i = ${selected}   /   j = ${bit}   /   СБРОС = 0`);
+  panel(44,184,'1   Импульс загрузки L из WAIT, DONE или ERR');
+  circuit(44,226,147,'L',AND(pin('ПУСК',1),OR(OR(pin('F₀',1),pin('F₆',0)),pin('F₇',0))));
+  panel(736,184,'2   Определение операции');
+  const multiply = circuit(736,228,77,'MUL',AND(high,NOT(low)));
+  const divide = circuit(736,307,78,'F÷',AND(high,low));
+  panel(44,400,'3   Начальный код состояния по двум битам OP');
+  const stateHigh = circuit(44,446,96,'s₂',high);
+  const stateMiddle = circuit(44,544,96,'s₁',AND(NOT(high),low));
+  const stateLow = circuit(44,642,83,'s₀',NOT(XOR(high,low)));
+  const code = (stateHigh.value<<2)|(stateMiddle.value<<1)|stateLow.value;
+  panel(736,400,'4   Что записывается при L = 1');
+  circuit(736,446,96,'P'+place,AND(input,NOT(multiply)));
+  circuit(736,544,96,'Q'+place,AND(input,multiply));
+  circuit(736,642,83,'B'+place,tap('ВхB',nibble(run.operand,selected),bit));
+  const initial = run.frames[0];
+  rect(44,740,1352,182,light,'none');
+  text(65,780,`Такт 0     ·     s₂s₁s₀ = ${bits(code,3)}     P = ${digits(initial.acc,8)}     Q = ${digits(initial.counter,4)}     B = ${digits(run.operand,4)}     F÷ = ${divide.value}     NEG = 0`,22,'mono bold teal');
+  text(65,821,'L управляет выбором для каждого бита: (обычный вход AND NOT L) OR (вход загрузки AND L). Пример выбора — лист 4.',19);
+  text(65,859,'Для B и F÷ обычный вход — их текущее значение. Лишние старшие биты A и B равны 0. Физически у B и Q по 16 бит.',19);
+  text(65,897,'При СБРОС входы состояния, F÷ и NEG обнуляются через AND с инверсией СБРОС. Этот сигнал имеет приоритет над L.',19);
+  finish('load','На этом листе всегда показан момент запуска, а не текущий шаг. При L = 0 и СБРОС = 0 работают переходы и запись с листов 7–10.');
+}
+function segmentLogic(digit) {
+  const [ones,twos,fours,eights] = four(index => tap('O',digit,index));
+  const top = OR(OR(eights,twos),NOT(XOR(fours,ones)));
+  const right = OR(NOT(fours),NOT(XOR(twos,ones)));
+  return {
+    a:top,
+    b:right,
+    c:OR(OR(fours,ones),NOT(twos)),
+    d:AND(pin('a',top.value),NOT(AND(AND(fours,twos),ones))),
+    e:AND(NOT(ones),OR(NOT(fours),twos)),
+    f:OR(OR(eights,NOT(pin('b',right.value))),NOT(OR(twos,ones))),
+    g:OR(OR(eights,XOR(fours,twos)),AND(twos,NOT(ones)))
+  };
+}
+function displaySheet(frame) {
+  const source = run.operation === 'DIV' && byId('remainder').getAttribute('aria-pressed') !== 'true' ? frame.counter : frame.acc;
+  const digit = nibble(source,selected);
+  const on = statePin(frame,6);
+  const stages = segmentLogic(digit);
+  logicPage(12,'Индикатор на семи сегментах',`Разряд i = ${selected}   /   O₃O₂O₁O₀ = ${bits(digit)}   /   цифра ${digit}   /   ON = F₆ = ${on.value}`);
+  const shapes = ['M9 0 H49','M56 7 V41','M56 55 V89','M9 96 H49','M2 55 V89','M2 7 V41','M9 48 H49'];
+  rect(44,180,815,159,'#172e45','none');
+  if (frame.negative && on.value) wire('M70 258 H108','#60f3c4',false,9);
+  for (let index=0; index<8; index++) {
+    const left = 126+(7-index)*91;
+    const signals = Object.values(segmentLogic(nibble(source,index)));
+    if (index === selected) rect(left-12,196,82,125,'#203e53','#8bb8c5',8);
+    drawing += `<g transform='translate(${left} 210)'>`;
+    shapes.forEach((route,number) => wire(route,AND(on,signals[number]).value ? '#60f3c4' : '#38556a',false,9));
+    drawing += '</g>';
+  }
+  drawing += `<g transform='translate(920 210)'>`;
+  shapes.forEach(route => wire(route,teal,false,6));
+  for (const [index,[left,top]] of [[29,-9],[74,30],[74,80],[29,119],[-16,80],[-16,30],[29,38]].entries()) center(left,top,'abcdefg'[index],20,'mono bold');
+  drawing += '</g>';
+  text(1045,212,'Разрешение свечения',20,'bold');
+  text(1045,250,'Для каждого сегмента: выход',18);
+  text(1045,279,'его схемы AND сигнал ON.',18);
+  text(1045,317,'Пример для a — справа внизу.',18,'teal bold');
+  Object.entries(stages).forEach(([label,signal],index) => {
+    const left = index < 4 ? 44 : 736;
+    const top = index < 4 ? 355+index*146 : [355,490,625][index-4];
+    rule(`M${left} ${top} h660`);
+    circuit(left,top,index < 4 ? 146 : index === 6 ? 175 : 135,label,signal);
+  });
+  rule('M736 805 h660');
+  circuit(736,805,129,'LED a',AND(pin('a',stages.a.value),pin('ON',on.value)));
+  finish('display','Один дешифратор на каждую цифру кода 8421. Выход 1 зажигает сегмент индикатора с общим катодом. До DONE индикатор погашен.');
+}
+function logicSheets(frame,action,cell) {
+  const bit = Number(byId('bit').value);
+  byId('place').value = selected;
+  byId('logicPrev').disabled = byId('logicReset').disabled = tick === 0;
+  byId('logicNext').disabled = byId('logicEnd').disabled = tick === run.frames.length-1;
+  byId('logicRemainder').disabled = byId('remainder').disabled;
+  byId('logicRemainder').setAttribute('aria-pressed',byId('remainder').getAttribute('aria-pressed'));
+  byId('logicTick').textContent = `${tick}/${run.frames.length-1} · ${frame.state}`;
+  logicInputs(frame,cell,action,bit);
+  adderSheet(cell,false,bit);
+  adderSheet(cell,true,bit);
+  const {enable,write} = controlsSheet(frame,action);
+  counterSheet(frame,enable);
+  transitionSheet(frame,action,enable);
+  memorySheet(frame,action,write,bit);
+  loadSheet(bit);
+  displaySheet(frame);
+}
+
 function explain(frame, action) {
   const {state, acc, counter} = frame;
   const {operand, answer} = run;
@@ -475,6 +961,7 @@ function render(position) {
   datapath(frame,action);
   digitSheet(cells,action);
   controlSheet(frame);
+  logicSheets(frame,action,cells[selected]);
 }
 function calculate() {
   run = simulate(byId('first').value,byId('second').value,byId('op').value);
@@ -492,6 +979,35 @@ byId('remainder').onclick = event => {
   render(tick);
 };
 byId('print').onclick = () => window.print();
+byId('place').innerHTML = Array.from({length:8},(_,index) => `<option value='${index}'>${index} · 10${'⁰¹²³⁴⁵⁶⁷'[index]}</option>`).join('');
+byId('bit').innerHTML = four(index => `<option value='${index}'>${index} · вес ${1<<index}</option>`).join('');
+byId('place').onchange = event => { selected = Number(event.target.value); render(tick); };
+byId('bit').onchange = () => render(tick);
+byId('logicPrev').onclick = byId('prev').onclick;
+byId('logicNext').onclick = byId('next').onclick;
+byId('logicReset').onclick = byId('start').onclick;
+byId('logicEnd').onclick = byId('end').onclick;
+byId('logicRemainder').onclick = () => byId('remainder').click();
+byId('stage').onchange = event => byId(event.target.value).scrollIntoView();
+function selectBit(event) {
+  const row = event.target.closest('[data-bit]');
+  if (!row) return;
+  const index = row.dataset.bit;
+  byId('bit').value = index;
+  render(tick);
+  if (event.type === 'keydown') event.currentTarget.querySelectorAll('[data-bit]')[index].focus({preventScroll:true});
+}
+for (const target of ['sum','fix']) {
+  byId(target).onclick = selectBit;
+  byId(target).onkeydown = event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectBit(event); }
+  };
+}
+const logicArticles = Array.from(byId('logic').querySelectorAll('article'));
+window.addEventListener('scroll',() => {
+  const active = logicArticles.find(article => article.getBoundingClientRect().bottom > window.innerHeight*0.45);
+  if (active) byId('stage').value = active.id;
+},{passive:true});
 function selectDigit(event) {
   const button = event.target.closest('[data-index]');
   if (!button) return;
