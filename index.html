@@ -67,7 +67,7 @@ svg text { fill:#172e45 }
 <header id='top'>
   <div class='row'>
     <h1>BCD-калькулятор · 8421</h1>
-    <nav><a href='#path'>Тракт данных</a><a href='#digit'>Сумматор</a><a href='#fsm'>Управление</a><a href='#logic'><b>Комбинаторы · 0/1</b></a></nav>
+    <nav><a href='#scheme'>Компоновка</a><a href='#path'>Тракт данных</a><a href='#digit'>Сумматор</a><a href='#fsm'>Управление</a><a href='#logic'><b>Комбинаторы · 0/1</b></a></nav>
     <button id='print'>Печать схемы</button>
   </div>
   <form id='calc'>
@@ -87,6 +87,7 @@ svg text { fill:#172e45 }
   </div>
   <p id='explain'></p>
 </header>
+<article id='scheme'></article>
 <article id='path'></article>
 <article id='digit'></article>
 <article id='fsm'></article>
@@ -235,7 +236,7 @@ function begin(number, title) {
   drawing += '</defs>';
   text(44, 37, 'ЦИФРОВАЯ СХЕМА     /     BCD 8421', 17, 'bold teal');
   text(44, 82, title, 36, 'bold');
-  text(1396, 37, `ЛИСТ  ${String(page).padStart(2,'0')}  /  12`, 17, 'mono bold small', 'end');
+  text(1396, 37, `ЛИСТ  ${String(page).padStart(2,'0')}  /  13`, 17, 'mono bold small', 'end');
   const moment = page === 11 ? 'до такта 0' : `такт ${tick}`;
   text(1396, 79, `${run.expression}  =  ${run.answer}     ·     ${moment}`, 21, 'bold teal', 'end');
   rule('M44 105 H1396');
@@ -927,6 +928,87 @@ function logicSheets(frame,action,cell) {
   displaySheet(frame);
 }
 
+function schemeBlock(left, top, width, height, fill, stroke, title, lines, tag) {
+  rect(left, top, width, height, fill, stroke);
+  center(left+width/2, top+27, title, 19, 'bold');
+  lines.forEach((line, index) => center(left+width/2, top+51+index*22, line, 15, 'small'));
+  if (tag) text(left+width-9, top+height-9, tag, 14, 'mono bold small', 'end');
+}
+function schemeMap() {
+  begin(0, 'Компоновка: комбинаторные схемы и связи');
+  text(44,141,'Бирюза — данные и память, фиолетовый — управление, янтарный — коррекция. Стрелки показывают, с чем связан блок.',19,'bold');
+  rule('M44 161 H1396');
+  schemeBlock(44,195,180,100,light,ink,'ВХОД A',['4 × BCD-цифры','число 0…9999'],'лист 1');
+  schemeBlock(44,335,180,100,light,ink,'ВХОД B',['4 × BCD-цифры','слагаемое / делитель'],'лист 1');
+  schemeBlock(264,175,220,115,lilac,purple,'ОБМЕН ВХОДОВ X/Y',['SWAP = 1:  X = B,  Y = P','SWAP = 0:  X = P,  Y = B'],'лист 4');
+  schemeBlock(264,320,220,100,cream,amber,'ДОПОЛНЕНИЕ 9 − Y',['Z = 9 − Yᵢ побитово','≥1, &, ⊕, ¬'],'лист 4');
+  schemeBlock(264,450,220,110,lilac,purple,'ВЫБОР T',['SUB = 1:  T = Z','SUB = 0:  T = Y'],'лист 4');
+  schemeBlock(524,175,220,120,mint,teal,'Σ1 · 4× 74HC283',['X + T + C₀','сумма S, перенос K'],'лист 5');
+  schemeBlock(524,325,220,100,cream,amber,'ЛОГИКА КОРРЕКЦИИ H',['H = K ∨ S₃∧(S₂∨S₁)','сумма ≥ 10 → +0110'],'лист 6');
+  schemeBlock(524,455,220,105,mint,teal,'Σ2 · 4× 74HC283',['S + 0HH0 → D','цифра в коде 8421'],'лист 6');
+  schemeBlock(784,175,220,130,mint,teal,'РЕГИСТР P · 32 бита',['аккумулятор результата','WP = 1 → запись D','WP = 0 → хранение'],'листы 7, 10');
+  schemeBlock(784,345,220,130,mint,teal,'СЧЁТЧИК Q · 4× BCD',['реверсивный, модуль 10','ENQ, UP, предел L','MUL: вниз · DIV: вверх'],'листы 7–8');
+  schemeBlock(1044,175,352,100,lilac,purple,'МУЛЬТИПЛЕКСОР ОТВЕТА · SEL',['SEL = 1:  на выход Q (частное)','SEL = 0:  на выход P (результат)'],'листы 1, 10');
+  schemeBlock(1044,305,352,100,mint,teal,'CD4511B × 8',['BCD → 7 сегментов','BI = DONE (гашение)'],'листы 1, 12');
+  schemeBlock(1044,435,352,130,mint,teal,'8 ИНДИКАТОРОВ',['общий катод, резисторы','LED «−» — знак (NEG)','LED ошибки — ERR'],'листы 1, 12');
+  wire('M224 230 H264');
+  center(244,220,'A / 16',14,'mono small');
+  wire('M224 375 H244 V262 H264');
+  text(238,330,'B / 16',14,'mono small','end');
+  wire('M484 215 H524');
+  center(504,206,'X',15,'mono bold');
+  wire('M374 290 V305 H504 V480 H484');
+  node(504,370);
+  wire('M504 370 H484');
+  text(512,345,'Y',15,'mono bold');
+  wire('M374 420 V450');
+  text(382,440,'Z',15,'mono bold');
+  wire('M634 295 V325');
+  text(642,315,'K, S',14,'mono bold');
+  wire('M634 425 V455');
+  text(642,445,'0HH0',14,'mono bold amber');
+  wire('M744 230 H752 V500 H744');
+  text(756,512,'S',15,'mono bold');
+  wire('M744 480 H764 V240 H784');
+  center(774,231,'D',15,'mono bold teal');
+  wire('M1004 225 H1044');
+  center(1024,216,'P',15,'mono bold');
+  wire('M1004 400 H1024 V255 H1044');
+  text(1030,330,'Q',15,'mono bold');
+  wire('M1220 275 V305');
+  text(1228,295,'O',15,'mono bold');
+  wire('M1220 405 V435');
+  text(1228,425,'a…g',14,'mono small');
+  schemeBlock(44,585,250,100,light,purple,'ДЕТЕКТОРЫ НУЛЯ',['ZQ = [Q = 0] · ZB = [B = 0]','ИЛИ четырёх битов + НЕ'],'лист 7');
+  schemeBlock(314,585,250,100,light,purple,'ШАГ M И V',['M = MUL ∧ ¬ZQ','V = DIV ∧ ¬ZB ∧ C₈'],'лист 7');
+  schemeBlock(584,585,250,100,light,purple,'WP И ENQ',['WP = ADD ∨ REV ∨ SUB∧C₈ ∨ M ∨ V','ENQ = M ∨ V'],'листы 7, 10');
+  schemeBlock(854,585,250,100,light,purple,'РЕЖИМЫ АЛУ',['SUB = F₂ ∨ F₃ ∨ F₅','SWAP = F₃ · UP = F₅'],'листы 7, 9');
+  schemeBlock(1124,585,272,100,light,purple,'ДЕШИФРАТОР F₀…F₇',['s₂s₁s₀ → восемь состояний','F₀=ADD · F₁=SUB · F₂=REV · …'],'лист 9');
+  wire('M1124 635 H1104',purple);
+  center(1114,624,'F',14,'mono bold purple');
+  wire('M750 585 V578 H776 V300 H784',purple);
+  text(786,532,'WP',14,'mono bold purple');
+  wire('M820 585 V560 H990 V475',purple);
+  center(880,552,'ENQ',14,'mono bold purple');
+  wire('M810 475 V572 H783 Q776 564 769 572 H169 V585');
+  text(818,500,'Q',14,'mono small');
+  schemeBlock(44,700,430,62,light,purple,'ЛОГИКА ПЕРЕХОДОВ n₂n₁n₀',['R, J из F, C₈, ZQ, ZB, ENQ · лист 9']);
+  schemeBlock(494,700,430,62,light,purple,'РЕГИСТР СОСТОЯНИЯ s₂s₁s₀',['3 D-триггера · СБРОС → 000 · листы 3, 10']);
+  schemeBlock(944,700,452,62,light,purple,'ЗАГРУЗКА ПРИ ПУСК',['импульс L · начальный код s по OP · лист 11']);
+  wire('M474 731 H494',purple);
+  center(484,722,'n',13,'mono bold purple');
+  wire('M559 700 V692 H1260 V685',purple);
+  rect(44,785,1352,145,light,'none');
+  rule('M494 800 V915 M944 800 V915');
+  text(66,812,'УПРАВЛЯЮЩИЕ СИГНАЛЫ',19,'bold');
+  ['SWAP = F₃ → обмен X и Y (лист 4)','SUB = F₂∨F₃∨F₅ → выбор T (лист 4)','WP → запись D в P (листы 7, 10)','ENQ = M∨V → счётчик Q (листы 7–8)','UP = F₅ → направление счёта Q'].forEach((line,index) => text(66,838+index*22,line,15));
+  text(516,812,'УСЛОВИЯ И ПЕРЕХОДЫ',19,'bold');
+  ['C₈ — перенос АЛУ: запись, шаг V, переходы','ZQ = [Q = 0] · ZB = [B = 0] — лист 7','M = MUL∧¬ZQ · V = DIV∧¬ZB∧C₈','F₀…F₇ — дешифратор s₂s₁s₀ (лист 9)','n₂n₁n₀ — состояние на следующем такте'].forEach((line,index) => text(516,838+index*22,line,15));
+  text(966,812,'СОСТОЯНИЕ И ВЫХОД',19,'bold');
+  ['ПУСК → импульс L: загрузка A, B (лист 11)','СБРОС → 000, NEG = 0, F÷ = 0','SEL = F₆ ∧ ¬ОСТ → MUX ответа (лист 10)','DONE = F₆ → BI индикаторов (лист 12)','NEG → светодиод знака «−» (лист 10)'].forEach((line,index) => text(966,838+index*22,line,15));
+  finish('scheme','Блоки подписаны номерами листов детальных схем. Побитовая логика и уровни сигналов 0/1 — в разделах «Комбинаторы · 0/1».');
+}
+
 function explain(frame, action) {
   const {state, acc, counter} = frame;
   const {operand, answer} = run;
@@ -966,6 +1048,7 @@ function render(position) {
 function calculate() {
   run = simulate(byId('first').value,byId('second').value,byId('op').value);
   render(0);
+  schemeMap();
 }
 byId('calc').onsubmit = event => { event.preventDefault(); calculate(); };
 byId('position').oninput = event => render(Number(event.target.value));
