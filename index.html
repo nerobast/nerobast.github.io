@@ -35,6 +35,59 @@ svg text { fill:#172e45 }
 .mono { font-family:Consolas,monospace }
 .clickable { cursor:pointer }
 .clickable:hover rect,.clickable:focus rect { stroke:#00867b; stroke-width:4 }
+body:has(dialog[open]) { overflow:hidden }
+#inspector { padding:0; color:inherit; width:var(--width,610px); max-width:96vw; max-height:92dvh; border:0; border-radius:14px; box-shadow:0 14px 60px #0c233c45 }
+#inspector::backdrop { background:#10283f88 }
+#inspector .row { padding:14px 20px }
+#inspector h2 { font-size:21px; margin:0; flex:1; overflow-wrap:anywhere }
+#inspector .heading { background:#172e45; color:white; position:sticky; top:0; z-index:1 }
+#closeBlock { padding:0; min-width:36px; min-height:36px; background:transparent; border-color:#6e879a; color:white; font-size:24px }
+#closeBlock:hover { background:#36526b }
+#inspector [hidden] { display:none }
+#inputDetail { padding:18px 20px 6px }
+.quartet { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; text-align:center }
+#inputDigits button { display:grid; gap:5px; padding:10px 0; font-size:14px }
+#inputDigits strong { font:700 26px Consolas,monospace }
+#inputDigits .mono { letter-spacing:2px; font-size:16px }
+#inputBits { background:#f1f6fa; padding:15px 4px; border-radius:9px }
+#inputBits span { display:block; font-size:14px; color:#486077 }
+#inputBits b { display:block; margin:7px auto; width:46px; border-radius:50%; border:2px solid #647991; background:white; color:#465a73; font:700 26px/42px Consolas,monospace }
+#inputBits .one { background:#00786f; border-color:#00786f; color:white }
+#inputBits em { display:block; font:600 16px Consolas,monospace }
+#inputBits em:before { content:'↓'; display:block; font:26px/36px 'Segoe UI',sans-serif; color:#647991 }
+#inputBits .one ~ em:before { color:#00786f; font-weight:700 }
+#inputEquation { margin:18px 0 10px; font-weight:650 }
+#inputNote { margin:14px 0 6px; line-height:1.45; color:#486077 }
+#detailTools { background:#f1f6fa; font-size:15px }
+#detailTools select { font-size:16px }
+#detailTick { margin-left:auto; font-variant-numeric:tabular-nums }
+#detailContext { margin:12px 20px; font-size:15px; color:#345067 }
+#preview { overflow:auto; max-height:54dvh; overscroll-behavior:contain; border-block:1px solid #dce6ed; background:#f8fbfd }
+#preview svg { min-width:0; margin:auto; background:white; user-select:none }
+#preview svg[data-map] { cursor:grab }
+#preview svg[data-map]:active { cursor:grabbing }
+#preview .mapNode { cursor:pointer; outline:none }
+#preview .mapNode:is(:hover,:focus-visible,.picked) rect { stroke:#bd5600; stroke-width:3 }
+#preview .dim { opacity:.15 }
+#preview .lit .net { stroke:#bd5600; stroke-width:3.5 }
+#preview .lit .mark { fill:#bd5600 }
+#preview h3 { margin:0; padding:6px 20px; font-size:16px; background:#e7f1f5; position:sticky; left:0 }
+#detailTools button { padding:4px 9px; min-height:34px }
+#detailTools .scale { display:flex; gap:4px }
+#trace { padding:10px 20px; line-height:1.4; font-size:15px; color:#006c63; font-weight:600 }
+#trace button { color:#005f57; background:#e6f7f2; padding:3px 7px; margin:2px; min-height:28px; font:600 15px Consolas,monospace }
+#loadMap { color:white; font-size:14px }
+#loadMap:hover { color:#00544e }
+#blockHint { flex:1; min-width:210px }
+#inspector footer { border-top:1px solid #dce6ed; justify-content:space-between; font-size:15px; color:#486077 }
+#fullSheet { color:#006c63; font-weight:650; text-underline-offset:3px }
+@media(max-width:520px) {
+  #inspector .row,#inputDetail { padding:12px }
+  #inspector h2 { font-size:17px }
+  .quartet { gap:4px }
+  #inputDigits button { font-size:12px }
+  #detailTick { margin-left:0 }
+}
 #logic { scroll-margin:10px; margin-top:20px }
 #logic article { scroll-margin:90px }
 #logicBar { position:sticky; top:6px; z-index:1; background:#172e45; color:white; padding:12px 16px; border-radius:12px; box-shadow:0 4px 12px #172e452e }
@@ -56,7 +109,7 @@ svg text { fill:#172e45 }
 @page { size:A4 landscape; margin:7mm }
 @media print {
   body,main,article { margin:0; padding:0; background:white; border:0; border-radius:0; box-shadow:none; overflow:visible }
-  main { max-width:none } header,#logicBar { display:none }
+  main { max-width:none } header,#logicBar,#inspector,#inspector::backdrop { display:none }
   #logic { margin:0; break-before:page }
   article + article { break-before:page }
   svg { width:281mm; min-width:0; height:195.15mm; print-color-adjust:exact }
@@ -125,6 +178,36 @@ svg text { fill:#172e45 }
   <article id='display'></article>
 </section>
 </main>
+<dialog id='inspector' aria-labelledby='blockTitle'>
+  <div class='row heading'>
+    <h2 id='blockTitle'></h2>
+    <button id='closeBlock' aria-label='Закрыть' autofocus>×</button>
+  </div>
+  <div id='inputDetail'>
+    <div id='inputDigits' class='quartet' role='group' aria-label='Выберите десятичный разряд'></div>
+    <p id='inputEquation' aria-live='polite'></p>
+    <div id='inputBits' class='quartet'></div>
+    <p id='inputNote'></p>
+  </div>
+  <div id='logicDetail'>
+    <div class='row' id='detailTools'>
+      <label>Разряд <select id='detailPlace'></select></label>
+      <select id='endpoint' aria-label='Проследить путь к выходу'></select>
+      <div class='scale'>
+        <button id='zoomOut' aria-label='Уменьшить'>−</button>
+        <button id='fitMap' title='Уместить по ширине' aria-label='Уместить по ширине'>По ширине</button>
+        <button id='zoomIn' aria-label='Увеличить'>+</button>
+      </div>
+      <span id='detailTick'></span>
+      <button id='detailPrev' aria-label='Предыдущий такт'>←</button>
+      <button id='detailNext'>Такт →</button>
+    </div>
+    <p id='detailContext'></p>
+    <div id='preview' tabindex='0' aria-label='Карта соединений'></div>
+    <div id='trace' aria-live='polite'></div>
+  </div>
+  <footer class='row'><span id='blockHint'></span><button id='loadMap' class='primary'>Карта загрузки</button><a id='fullSheet'></a></footer>
+</dialog>
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
@@ -229,7 +312,7 @@ function node(left, top, color = ink) {
 function rule(route) { wire(route, border, false, 1.5); }
 function begin(number, title) {
   page = number;
-  drawing = `<svg viewBox='0 0 1440 1000' xmlns='http://www.w3.org/2000/svg' role='group' aria-label='${title}'><defs>`;
+  drawing = `<svg viewBox='0 0 1440 1000' xmlns='http://www.w3.org/2000/svg' role='group' data-page='${page}' aria-label='${title}'><defs>`;
   for (const color of [ink, teal, purple, amber]) {
     drawing += `<marker id='tip${page}${color.slice(1)}' markerUnits='userSpaceOnUse' markerWidth='13' markerHeight='12' refX='12' refY='6' orient='auto'><path d='M0 0 L12 6 L0 12Z' fill='${color}'/></marker>`;
   }
@@ -240,6 +323,9 @@ function begin(number, title) {
   const moment = page === 11 ? 'до такта 0' : `такт ${tick}`;
   text(1396, 79, `${run.expression}  =  ${run.answer}     ·     ${moment}`, 21, 'bold teal', 'end');
   rule('M44 105 H1396');
+}
+function blockStart(key,title) {
+  drawing += `<g data-block='${key}' class='clickable' tabindex='0' role='button' aria-haspopup='dialog' aria-label='${title}'><title>Внутри блока: ${title}</title>`;
 }
 function finish(target, note) {
   rule('M44 951 H1396');
@@ -256,11 +342,13 @@ function notes(top, columns) {
     lines.forEach((line, row) => text(left+22, top+68+row*28, line, 18));
   });
 }
-function register(left, title, subtitle, value) {
+function register(key, left, title, subtitle, value) {
+  blockStart(key,title);
   rect(left, 284, 240, 116, mint, teal);
   center(left+120, 314, title, 21, 'bold');
   center(left+120, 340, subtitle, 17, 'small');
   center(left+120, 380, value, 31, 'bold mono teal');
+  drawing += '</g>';
 }
 function datapath(frame, action) {
   const {state, acc, counter, negative} = frame;
@@ -270,10 +358,12 @@ function datapath(frame, action) {
   const error = state === 'ERR';
   begin(1, 'BCD-калькулятор: тракт данных');
   for (const [left, name, value] of [[193,'A',input],[748,'B',operand]]) {
+    blockStart(name,`Вход ${name}`);
     rect(left, 132, 240, 72, light, ink);
     text(left+17, 161, `Вход ${name}`, 21, 'bold');
     text(left+17, 187, '4 × 4 бита', 17, 'small');
     text(left+222, 180, digits(value,4), 28, 'mono bold', 'end');
+    drawing += '</g>';
   }
   wire('M313 204 V239 H174 V284');
   wire('M313 239 H508 V284');
@@ -284,9 +374,9 @@ function datapath(frame, action) {
   text(880,249,'B / 16',17,'mono');
   center(586,155,'Входы: 0…9999',20,'bold');
   center(586,182,'Одна тетрада на цифру',17,'small');
-  register(54,'Q  ·  16 бит','Счётчик BCD  ↑ / ↓',digits(counter,4));
-  register(388,'P  ·  32 бита','Аккумулятор',digits(acc,8));
-  register(748,'B  ·  16 бит','Второй операнд',digits(operand,4));
+  register('counter',54,'Q  ·  16 бит','Счётчик BCD  ↑ / ↓',digits(counter,4));
+  register('memory',388,'P  ·  32 бита','Аккумулятор',digits(acc,8));
+  register('operand',748,'B  ·  16 бит','Второй операнд',digits(operand,4));
   wire('M388 691 H341 V342 H388',teal);
   drawing += `<text transform='translate(327 626) rotate(-90)' class='teal bold' font-size='18'>D / 32  ·  запись WP</text>`;
   wire('M117 400 V481');
@@ -298,29 +388,38 @@ function datapath(frame, action) {
   text(522,449,'P / 32',18,'mono');
   wire('M868 400 V481');
   text(881,449,'0000‖B',18,'mono');
+  blockStart('output','Выбор ответа');
   rect(54,481,240,80,light,ink);
   center(174,513,'Выбор ответа',21,'bold');
   center(174,542,'SEL ? 0000‖Q : P',18,'mono purple');
+  drawing += '</g>';
   wire('M174 561 V636');
   text(188,605,'32 бита',17,'small');
+  blockStart('display','8 индикаторов');
   rect(54,636,240,114,light,ink);
   center(174,666,'8 × CD4511B',21,'bold');
   center(174,695,'8 индикаторов',17,'small');
   center(174,732,ready ? digits(showCounter ? counter : acc,8) : '────────',26,'mono bold teal');
+  drawing += '</g>';
+  blockStart('swap','Обмен входов X/Y');
   rect(388,481,600,80,light,ink);
   center(688,513,'Два мультиплексора 2 → 1 по 32 бита',21,'bold');
   center(688,542,action.swap ? 'SWAP = 1     X = 0000‖B     Y = P' : 'SWAP = 0     X = P     Y = 0000‖B',19,'mono purple');
+  drawing += '</g>';
   for (const [left, name, value] of [[508,'X',action.swap ? operand : acc],[868,'Y',action.swap ? acc : operand]]) {
     wire(`M${left} 561 V636`);
     text(left+12,605,`${name} / 32`,18,'mono');
     text(left-12,605,digits(value,8),17,'mono small','end');
   }
+  blockStart('alu','Ячейка АЛУ');
   rect(388,636,600,114,mint,teal);
   center(688,670,'АЛУ: 8 последовательно соединённых ячеек BCD',21,'bold');
   center(688,706,`D = X ${action.subtract ? '−' : '+'} Y  →  ${digits(action.data,8)}`,26,'mono teal bold');
   center(688,734,`C₀ = SUB = ${+action.subtract}     ·     схема ячейки на листе 2`,17,'small');
+  drawing += '</g>';
   wire('M988 694 H1054',amber);
   center(1021,680,'C₈',19,'amber bold');
+  blockStart('controller','Автомат управления');
   rect(1054,132,342,618,lilac,purple);
   center(1225,169,'Автомат управления',23,'bold purple');
   center(1225,200,'CLK  ·  СБРОС  ·  ПУСК  ·  OP',18,'bold');
@@ -343,6 +442,7 @@ function datapath(frame, action) {
   center(1225,669,'Входы условий',18,'bold');
   center(1225,705,`C₈=${action.carry}    ZQ=${+!counter}    ZB=${+!operand}`,21,'mono amber bold');
   center(1225,733,'ZQ = [Q = 0]   ·   ZB = [B = 0]',17,'small');
+  drawing += '</g>';
   notes(779,[
     ['Загрузка по ПУСК','Для +, −, ÷:  P ← 0000‖A,  Q ← 0.','Для ×:  P ← 0,  Q ← A.','B сохраняется до нового запуска.'],
     ['Выбор результата','При делении SEL = 1: на выходе Q.','Если включить «ОСТ», то SEL = 0','и на индикаторах виден остаток P.'],
@@ -379,36 +479,44 @@ function digitSheet(cells, action) {
   wire('M44 408 H364');
   wire('M105 408 V509 H164');
   node(105,408);
+  blockStart('complement','Дополнение 9 − Y');
   rect(164,463,132,91,light,ink);
   center(230,497,'9 − Yᵢ',23,'bold');
   center(230,531,bits(9-cell.second),21,'mono small');
+  drawing += '</g>';
   wire('M296 509 H364');
   center(330,494,'Z',18,'mono bold');
+  blockStart('choose','Выбор T');
   rect(364,368,157,186,lilac,purple);
   text(378,415,'0',18,'mono purple bold');
   text(378,515,'1',18,'mono purple bold');
   center(445,446,'MUX',23,'bold');
   center(445,477,'74HC157',18,'mono');
+  drawing += '</g>';
   wire('M442 601 V554',purple);
   center(442,627,`SUB = ${+action.subtract}`,19,'mono bold purple');
   wire('M521 459 H661');
   center(591,443,`T = ${bits(cell.operand)}`,18,'mono');
+  blockStart('sum','Σ1 · Двоичный сумматор');
   rect(661,368,197,186,mint,teal);
   center(759,410,'Σ1',28,'bold teal');
   center(759,444,'74HC283',20,'mono bold');
   center(759,485,'Xᵢ + T + Cᵢ',21,'bold');
   center(759,520,`K:S = ${cell.binaryCarry}:${bits(cell.sum)}`,18,'mono small');
+  drawing += '</g>';
   wire('M759 322 V368');
   text(774,348,`Xᵢ = ${bits(cell.first)}`,19,'mono bold');
   wire('M705 602 V554',amber);
   center(705,628,`Cᵢ = ${cell.carry}`,19,'mono bold amber');
   wire('M858 433 H1080');
   center(969,415,`S = ${bits(cell.sum)}`,20,'mono bold');
+  blockStart('fix','Σ2 · Коррекция BCD');
   rect(1080,368,191,186,mint,teal);
   center(1175,410,'Σ2',28,'bold teal');
   center(1175,444,'74HC283',20,'mono bold');
   center(1175,485,'S + 0HH0',21,'bold');
   center(1175,520,'Cвх = 0',18,'small');
+  drawing += '</g>';
   wire('M1271 433 H1396',teal);
   center(1335,415,`Dᵢ = ${bits(cell.digit)}`,18,'mono bold teal');
   center(1335,477,'Cвых',17,'small');
@@ -419,8 +527,10 @@ function digitSheet(cells, action) {
     text(62,650+index*32,equation,20);
   }
   function gate(left, top, label) {
+    blockStart('correction','Логика коррекции H');
     rect(left,top,80,81,cream,amber,3);
     center(left+40,top+50,label,27,'bold amber');
+    drawing += '</g>';
   }
   center(960,485,'S₃, S₂, S₁',18,'small');
   center(960,510,'к логике H',17,'small');
@@ -497,6 +607,7 @@ function controlSheet(frame) {
 const subDigits = '₀₁₂₃₄₅₆₇₈₉';
 const gateNames = {AND:'оба входа равны 1', OR:'хотя бы один вход равен 1', XOR:'входы различны', NOT:'вход равен 0'};
 const pin = (name, value) => ({name, value:Number(value), depth:0, leaves:1});
+const linked = (name,source) => ({...pin(name,source.value),source});
 const tap = (name, packed, index) => pin(name + subDigits[index], (packed >>> index) & 1);
 function logicGate(op, value, ...inputs) {
   return {op, value, inputs, depth:1+Math.max(...inputs.map(input => input.depth)),
@@ -568,7 +679,13 @@ function circuit(left,top,height,name,root,width=660) {
   conductor(`M${right} ${level} H${end-12}`,root);
   badge(end,level,root);
   text(end+19,level+6,name,18,'bold mono');
-  return pin(name,root.value);
+  return linked(name,root);
+}
+function complementGates(source) {
+  return [NOT(source[0]),source[1],XOR(source[2],source[1]),NOT(OR(OR(source[3],source[2]),source[1]))];
+}
+function correctionGate(sum,carry) {
+  return OR(AND(OR(sum[2],sum[1]),sum[3]),carry);
 }
 function logicInputs(frame,cell,action,bit) {
   const place = subDigits[bit];
@@ -583,7 +700,7 @@ function logicInputs(frame,cell,action,bit) {
   rule('M44 412 H704');
   const second = circuit(44,416,181,'Y'+place,choose(operand,acc,swap));
   panel(736,184,'2   Дополнение до девяти · Z = 9 − Y');
-  const complement = [NOT(source[0]),source[1],XOR(source[2],source[1]),NOT(OR(OR(source[3],source[2]),source[1]))];
+  const complement = complementGates(source);
   const offsets = [503,433,338,224];
   const heights = [85,70,95,114];
   const inverted = complement.map((root,index) => circuit(736,offsets[index],heights[index],'Z'+subDigits[index],root));
@@ -605,13 +722,17 @@ function logicInputs(frame,cell,action,bit) {
   text(44,913,'SWAP = 1 меняет P и B местами. При SUB = 1 выбирается Z, а в младший разряд подаётся начальный перенос 1.',20);
   finish('inputs','Читайте слева направо. Одинаковые имена на одном листе обозначают один провод. У AND, OR, XOR по два входа, у NOT — один.');
 }
-function fullAdderRow(index,first,second,carry,correcting,bit) {
-  const top = 312+index*157;
+function fullAdder(first,second,carry) {
   const pair = XOR(first,second);
   const generate = AND(first,second);
   const sum = XOR(pair,carry);
   const propagate = AND(pair,carry);
   const next = OR(propagate,generate);
+  return {pair,generate,sum,propagate,next};
+}
+function fullAdderRow(index,first,second,carry,correcting,bit) {
+  const top = 312+index*157;
+  const {pair,generate,sum,propagate,next} = fullAdder(first,second,carry);
   const carryName = (correcting ? 'r' : 'c')+subDigits[index+1];
   const outName = (correcting ? 'D' : 'S')+subDigits[index];
   drawing += `<g transform='translate(0 ${top})' class='bit-row' data-bit='${index}' tabindex='0' role='button' aria-label='Бит ${index}' aria-pressed='${index === bit}'>`;
@@ -659,8 +780,7 @@ function adderSheet(cell,correcting,bit) {
   logicPage(correcting ? 6 : 5,correcting ? 'Коррекция BCD · Σ2' : 'Двоичный сумматор · Σ1',
     `Разряд i = ${selected}   /   бит j = ${bit}     ·     ${prefix} = ${bits(first)}      ${suffix} = ${bits(second)}      ${carry.name} = ${carry.value}      ${resultName} = ${bits(result)}`);
   if (correcting) {
-    const partial = OR(tap('S',first,2),tap('S',first,1));
-    const correction = OR(AND(partial,tap('S',first,3)),pin('K',cell.binaryCarry));
+    const correction = correctionGate(four(index => tap('S',first,index)),pin('K',cell.binaryCarry));
     circuit(44,165,139,'H',correction,800);
     text(895,202,'G = 0HH0     ·     H = Cᵢ₊₁',22,'bold mono teal');
     text(895,239,'H идёт в следующую десятичную ячейку.',19);
@@ -710,21 +830,20 @@ function controlsSheet(frame,action) {
   const subtract = circuit(736,598,126,'SUB',OR(OR(flags[2],flags[3]),flags[5]));
   const write = circuit(736,727,202,'WP',OR(OR(flags[1],flags[3]),OR(AND(flags[2],carry),enable)));
   finish('enable','qᵢ и bᵢ — ИЛИ четырёх битов цифры i. F₁ = ADD, F₂ = SUB, F₃ = REV, F₄ = MUL, F₅ = DIV (лист 9). SWAP = F₃, UP = F₅.');
-  return {enable,write,subtract};
+  return {enable,write,subtract,zeroQ,zeroB,down,up};
 }
-function counterStep(digit,direction,enable) {
-  const inputs = four(index => tap('Q',digit,index));
+function counterStep(inputs,direction,enable) {
   const mismatch = OR(XOR(inputs[3],direction),XOR(inputs[0],direction));
   const limit = NOT(OR(mismatch,OR(inputs[1],inputs[2])));
-  const wrap = AND(enable,pin('L',limit.value));
-  const nextEnable = pin('W',wrap.value);
+  const wrap = AND(enable,linked('L',limit));
+  const nextEnable = linked('W',wrap);
   const mask = [pin('0',0),pin('1',1),NOT(direction),direction];
-  let toggle = pin('t₀',enable.value);
+  let toggle = linked('t₀',enable);
   const rows = inputs.map((input,index) => {
     const raw = XOR(input,toggle);
     const advance = AND(toggle,NOT(XOR(input,direction)));
     const corrected = XOR(raw,AND(nextEnable,mask[index]));
-    toggle = pin('t'+subDigits[index+1],advance.value);
+    toggle = linked('t'+subDigits[index+1],advance);
     return {advance,corrected};
   });
   const result = rows.reduce((sum,row,index) => sum | (row.corrected.value<<index),0);
@@ -737,7 +856,7 @@ function counterSheet(frame,enable) {
   let step = enable;
   const stages = chain.map((digit,index) => {
     const current = pin('e'+subDigits[index],step.value);
-    const stage = counterStep(digit,up,current);
+    const stage = counterStep(four(bit => tap('Q',digit,bit)),up,current);
     step = stage.wrap;
     return stage;
   });
@@ -779,7 +898,7 @@ function transitionSheet(frame,action,enable) {
     conductor(`M${left+57} 258 h26`,input);
     symbol(left+83,258,signal);
     text(left+179,264,'¬'+input.name,18,'mono bold');
-    return pin('¬'+input.name,signal.value);
+    return linked('¬'+input.name,signal);
   });
   const flags = stateNames.map((name,index) => {
     const levels = inputs.map((input,position) => (index & (4>>position)) ? input : inverted[position]);
@@ -802,7 +921,7 @@ function transitionSheet(frame,action,enable) {
   text(758,858,`${frame.state}  →  ${stateNames[next]}     ·     n₂n₁n₀ = ${bits(next,3)}`,24,'mono bold teal');
   text(758,895,'R — сменить порядок вычитания. J — из DIV в DIV или ERR.',18);
   finish('transitions','При СБРОС загружается 000. При разрешённом ПУСК начальный код задаёт схема на листе 11. До следующего запуска DONE и ERR сохраняются.');
-  return stateNames[next];
+  return {flags,high,middle,low};
 }
 function memorySheet(frame,action,write,bit) {
   const place = subDigits[bit];
@@ -839,7 +958,7 @@ function loadSheet(bit) {
   const place = subDigits[bit];
   logicPage(11,'Загрузка операндов по ПУСК',`Перед запуском   /   WAIT   /   OP = ${bits(op,2)} (${run.operation})   /   i = ${selected}   /   j = ${bit}   /   СБРОС = 0`);
   panel(44,184,'1   Импульс загрузки L из WAIT, DONE или ERR');
-  circuit(44,226,147,'L',AND(pin('ПУСК',1),OR(OR(pin('F₀',1),pin('F₆',0)),pin('F₇',0))));
+  const pulse = circuit(44,226,147,'L',AND(pin('ПУСК',1),OR(OR(pin('F₀',1),pin('F₆',0)),pin('F₇',0))));
   panel(736,184,'2   Определение операции');
   const multiply = circuit(736,228,77,'MUL',AND(high,NOT(low)));
   const divide = circuit(736,307,78,'F÷',AND(high,low));
@@ -859,6 +978,7 @@ function loadSheet(bit) {
   text(65,859,'Для B и F÷ обычный вход — их текущее значение. Лишние старшие биты A и B равны 0. Физически у B и Q по 16 бит.',19);
   text(65,897,'При СБРОС входы состояния, F÷ и NEG обнуляются через AND с инверсией СБРОС. Этот сигнал имеет приоритет над L.',19);
   finish('load','На этом листе всегда показан момент запуска, а не текущий шаг. При L = 0 и СБРОС = 0 работают переходы и запись с листов 7–10.');
+  return {pulse,multiply,divide,stateHigh,stateMiddle,stateLow};
 }
 function segmentLogic(digit) {
   const [ones,twos,fours,eights] = four(index => tap('O',digit,index));
@@ -868,9 +988,9 @@ function segmentLogic(digit) {
     a:top,
     b:right,
     c:OR(OR(fours,ones),NOT(twos)),
-    d:AND(pin('a',top.value),NOT(AND(AND(fours,twos),ones))),
+    d:AND(linked('a',top),NOT(AND(AND(fours,twos),ones))),
     e:AND(NOT(ones),OR(NOT(fours),twos)),
-    f:OR(OR(eights,NOT(pin('b',right.value))),NOT(OR(twos,ones))),
+    f:OR(OR(eights,NOT(linked('b',right))),NOT(OR(twos,ones))),
     g:OR(OR(eights,XOR(fours,twos)),AND(twos,NOT(ones)))
   };
 }
@@ -881,6 +1001,7 @@ function displaySheet(frame) {
   const stages = segmentLogic(digit);
   logicPage(12,'Индикатор на семи сегментах',`Разряд i = ${selected}   /   O₃O₂O₁O₀ = ${bits(digit)}   /   цифра ${digit}   /   ON = F₆ = ${on.value}`);
   const shapes = ['M9 0 H49','M56 7 V41','M56 55 V89','M9 96 H49','M2 55 V89','M2 7 V41','M9 48 H49'];
+  drawing += `<g id='ledDigits'>`;
   rect(44,180,815,159,'#172e45','none');
   if (frame.negative && on.value) wire('M70 258 H108','#60f3c4',false,9);
   for (let index=0; index<8; index++) {
@@ -891,7 +1012,7 @@ function displaySheet(frame) {
     shapes.forEach((route,number) => wire(route,AND(on,signals[number]).value ? '#60f3c4' : '#38556a',false,9));
     drawing += '</g>';
   }
-  drawing += `<g transform='translate(920 210)'>`;
+  drawing += `</g><g transform='translate(920 210)'>`;
   shapes.forEach(route => wire(route,teal,false,6));
   for (const [index,[left,top]] of [[29,-9],[74,30],[74,80],[29,119],[-16,80],[-16,30],[29,38]].entries()) center(left,top,'abcdefg'[index],20,'mono bold');
   drawing += '</g>';
@@ -909,7 +1030,9 @@ function displaySheet(frame) {
   circuit(736,805,129,'LED a',AND(pin('a',stages.a.value),pin('ON',on.value)));
   finish('display','Один дешифратор на каждую цифру кода 8421. Выход 1 зажигает сегмент индикатора с общим катодом. До DONE индикатор погашен.');
 }
-function logicSheets(frame,action,cell) {
+let blockSignals;
+function logicSheets(frame,action,cells) {
+  const cell = cells[selected];
   const bit = Number(byId('bit').value);
   byId('place').value = selected;
   byId('logicPrev').disabled = byId('logicReset').disabled = tick === 0;
@@ -920,49 +1043,61 @@ function logicSheets(frame,action,cell) {
   logicInputs(frame,cell,action,bit);
   adderSheet(cell,false,bit);
   adderSheet(cell,true,bit);
-  const {enable,write} = controlsSheet(frame,action);
-  counterSheet(frame,enable);
-  transitionSheet(frame,action,enable);
-  memorySheet(frame,action,write,bit);
-  loadSheet(bit);
+  const controls = controlsSheet(frame,action);
+  counterSheet(frame,controls.enable);
+  const transitions = transitionSheet(frame,action,controls.enable);
+  memorySheet(frame,action,controls.write,bit);
+  const load = loadSheet(bit);
+  blockSignals = {cells,action,controls,transitions,load};
   displaySheet(frame);
 }
 
-function schemeBlock(left, top, width, height, fill, stroke, title, lines, tag) {
+function schemeBlock(key, left, top, width, height, fill, stroke, title, lines, tag) {
+  blockStart(key,title);
   rect(left, top, width, height, fill, stroke);
   center(left+width/2, top+27, title, 19, 'bold');
   lines.forEach((line, index) => center(left+width/2, top+51+index*22, line, 15, 'small'));
   if (tag) text(left+width-9, top+height-9, tag, 14, 'mono bold small', 'end');
+  drawing += '</g>';
 }
 function schemeMap() {
   begin(0, 'Компоновка: комбинаторные схемы и связи');
-  text(44,141,'Бирюза — данные и память, фиолетовый — управление, янтарный — коррекция. Стрелки показывают, с чем связан блок.',19,'bold');
+  text(44,141,'Бирюза — данные и память, фиолетовый — управление, янтарный — коррекция.',19,'bold');
+  text(1396,141,'Нажмите на блок, чтобы увидеть его устройство',19,'bold teal interactive','end');
   rule('M44 161 H1396');
-  schemeBlock(44,195,180,100,light,ink,'ВХОД A',['4 × BCD-цифры','число 0…9999'],'лист 1');
-  schemeBlock(44,335,180,100,light,ink,'ВХОД B',['4 × BCD-цифры','слагаемое / делитель'],'лист 1');
-  schemeBlock(264,175,220,115,lilac,purple,'ОБМЕН ВХОДОВ X/Y',['SWAP = 1:  X = B,  Y = P','SWAP = 0:  X = P,  Y = B'],'лист 4');
-  schemeBlock(264,320,220,100,cream,amber,'ДОПОЛНЕНИЕ 9 − Y',['Z = 9 − Yᵢ побитово','≥1, &, ⊕, ¬'],'лист 4');
-  schemeBlock(264,450,220,110,lilac,purple,'ВЫБОР T',['SUB = 1:  T = Z','SUB = 0:  T = Y'],'лист 4');
-  schemeBlock(524,175,220,120,mint,teal,'Σ1 · 4× 74HC283',['X + T + C₀','сумма S, перенос K'],'лист 5');
-  schemeBlock(524,325,220,100,cream,amber,'ЛОГИКА КОРРЕКЦИИ H',['H = K ∨ S₃∧(S₂∨S₁)','сумма ≥ 10 → +0110'],'лист 6');
-  schemeBlock(524,455,220,105,mint,teal,'Σ2 · 4× 74HC283',['S + 0HH0 → D','цифра в коде 8421'],'лист 6');
-  schemeBlock(784,175,220,130,mint,teal,'РЕГИСТР P · 32 бита',['аккумулятор результата','WP = 1 → запись D','WP = 0 → хранение'],'листы 7, 10');
-  schemeBlock(784,345,220,130,mint,teal,'СЧЁТЧИК Q · 4× BCD',['реверсивный, модуль 10','ENQ, UP, предел L','MUL: вниз · DIV: вверх'],'листы 7–8');
-  schemeBlock(1044,175,352,100,lilac,purple,'МУЛЬТИПЛЕКСОР ОТВЕТА · SEL',['SEL = 1:  на выход Q (частное)','SEL = 0:  на выход P (результат)'],'листы 1, 10');
-  schemeBlock(1044,305,352,100,mint,teal,'CD4511B × 8',['BCD → 7 сегментов','BI = DONE (гашение)'],'листы 1, 12');
-  schemeBlock(1044,435,352,130,mint,teal,'8 ИНДИКАТОРОВ',['общий катод, резисторы','LED «−» — знак (NEG)','LED ошибки — ERR'],'листы 1, 12');
-  wire('M224 230 H264');
-  center(244,220,'A / 16',14,'mono small');
-  wire('M224 375 H244 V262 H264');
-  text(238,330,'B / 16',14,'mono small','end');
+  schemeBlock('A',44,195,180,100,light,ink,'ВХОД A',['4 × BCD-цифры','ПУСК → P или Q'],'лист 11');
+  schemeBlock('B',44,335,180,100,light,ink,'ВХОД B',['4 × BCD-цифры','ПУСК → регистр B'],'лист 11');
+  schemeBlock('swap',264,175,220,115,lilac,purple,'ОБМЕН ВХОДОВ X/Y',['SWAP = 1:  X = B,  Y = P','SWAP = 0:  X = P,  Y = B'],'лист 4');
+  schemeBlock('complement',264,320,220,100,cream,amber,'ДОПОЛНЕНИЕ 9 − Y',['Z = 9 − Yᵢ побитово','≥1, &, ⊕, ¬'],'лист 4');
+  schemeBlock('choose',264,450,220,110,lilac,purple,'ВЫБОР T',['SUB = 1:  T = Z','SUB = 0:  T = Y'],'лист 4');
+  schemeBlock('sum',524,175,220,120,mint,teal,'Σ1 · 74HC283',['X + T + Cᵢ','сумма S, перенос K'],'лист 5');
+  schemeBlock('correction',524,325,220,100,cream,amber,'КОРРЕКЦИЯ H',['H = K ∨ S₃∧(S₂∨S₁)','сумма ≥ 10 → +0110'],'лист 6');
+  schemeBlock('fix',524,455,220,105,mint,teal,'Σ2 · 74HC283',['S + 0HH0 → D','цифра в коде 8421'],'лист 6');
+  schemeBlock('memory',784,175,220,130,mint,teal,'РЕГИСТР P · 32 бита',['аккумулятор результата','WP = 1 → запись D','WP = 0 → хранение'],'листы 7, 10');
+  schemeBlock('counter',784,345,220,130,mint,teal,'СЧЁТЧИК Q · 4× BCD',['реверсивный, модуль 10','ENQ, UP, предел L','MUL: вниз · DIV: вверх'],'листы 7–8');
+  schemeBlock('output',1044,175,352,100,lilac,purple,'МУЛЬТИПЛЕКСОР ОТВЕТА · SEL',['SEL = 1:  на выход Q (частное)','SEL = 0:  на выход P (результат)'],'листы 1, 10');
+  schemeBlock('decoder',1044,305,352,100,mint,teal,'CD4511B × 8',['BCD → 7 сегментов','BI = DONE (гашение)'],'листы 1, 12');
+  schemeBlock('display',1044,435,352,130,mint,teal,'8 ИНДИКАТОРОВ',['общий катод, резисторы','LED «−» — знак (NEG)','LED ошибки — ERR'],'листы 1, 12');
+  wire('M44 245 H24 V459 H88 V511');
+  wire('M180 435 V511');
+  text(96,488,'A / 16',15,'mono bold');
+  text(188,488,'B / 16',15,'mono bold');
+  center(134,536,'К блоку загрузки',17,'bold');
+  center(134,557,'ПУСК · лист 11',15,'small');
+  wire('M236 216 H264');
+  center(244,207,'P',15,'mono bold');
+  wire('M236 262 H264');
+  center(244,253,'B',15,'mono bold');
   wire('M484 215 H524');
   center(504,206,'X',15,'mono bold');
   wire('M374 290 V305 H504 V480 H484');
   node(504,370);
   wire('M504 370 H484');
-  text(512,345,'Y',15,'mono bold');
+  center(494,345,'Y',15,'mono bold');
   wire('M374 420 V450');
   text(382,440,'Z',15,'mono bold');
+  wire('M484 534 H514 V260 H524');
+  text(517,252,'T',14,'mono bold','end');
   wire('M634 295 V325');
   text(642,315,'K, S',14,'mono bold');
   wire('M634 425 V455');
@@ -979,11 +1114,11 @@ function schemeMap() {
   text(1228,295,'O',15,'mono bold');
   wire('M1220 405 V435');
   text(1228,425,'a…g',14,'mono small');
-  schemeBlock(44,585,250,100,light,purple,'ДЕТЕКТОРЫ НУЛЯ',['ZQ = [Q = 0] · ZB = [B = 0]','ИЛИ четырёх битов + НЕ'],'лист 7');
-  schemeBlock(314,585,250,100,light,purple,'ШАГ M И V',['M = MUL ∧ ¬ZQ','V = DIV ∧ ¬ZB ∧ C₈'],'лист 7');
-  schemeBlock(584,585,250,100,light,purple,'WP И ENQ',['WP = ADD ∨ REV ∨ SUB∧C₈ ∨ M ∨ V','ENQ = M ∨ V'],'листы 7, 10');
-  schemeBlock(854,585,250,100,light,purple,'РЕЖИМЫ АЛУ',['SUB = F₂ ∨ F₃ ∨ F₅','SWAP = F₃ · UP = F₅'],'листы 7, 9');
-  schemeBlock(1124,585,272,100,light,purple,'ДЕШИФРАТОР F₀…F₇',['s₂s₁s₀ → восемь состояний','F₀=ADD · F₁=SUB · F₂=REV · …'],'лист 9');
+  schemeBlock('zero',44,585,250,100,light,purple,'ДЕТЕКТОРЫ НУЛЯ',['ZQ = [Q = 0] · ZB = [B = 0]','ИЛИ четырёх битов + НЕ'],'лист 7');
+  schemeBlock('step',314,585,250,100,light,purple,'ШАГ M И V',['M = MUL ∧ ¬ZQ','V = DIV ∧ ¬ZB ∧ C₈'],'лист 7');
+  schemeBlock('write',584,585,250,100,light,purple,'WP И ENQ',['WP = ADD ∨ REV ∨ SUB∧C₈ ∨ M ∨ V','ENQ = M ∨ V'],'листы 7, 10');
+  schemeBlock('mode',854,585,250,100,light,purple,'РЕЖИМЫ АЛУ',['SUB = F₂ ∨ F₃ ∨ F₅','SWAP = F₃ · UP = F₅'],'листы 7, 9');
+  schemeBlock('flags',1124,585,272,100,light,purple,'ДЕШИФРАТОР F₀…F₇',['s₂s₁s₀ → восемь состояний','F₀=WAIT · F₁=ADD · F₂=SUB · …'],'лист 9');
   wire('M1124 635 H1104',purple);
   center(1114,624,'F',14,'mono bold purple');
   wire('M750 585 V578 H776 V300 H784',purple);
@@ -992,9 +1127,9 @@ function schemeMap() {
   center(880,552,'ENQ',14,'mono bold purple');
   wire('M810 475 V572 H783 Q776 564 769 572 H169 V585');
   text(818,500,'Q',14,'mono small');
-  schemeBlock(44,700,430,62,light,purple,'ЛОГИКА ПЕРЕХОДОВ n₂n₁n₀',['R, J из F, C₈, ZQ, ZB, ENQ · лист 9']);
-  schemeBlock(494,700,430,62,light,purple,'РЕГИСТР СОСТОЯНИЯ s₂s₁s₀',['3 D-триггера · СБРОС → 000 · листы 3, 10']);
-  schemeBlock(944,700,452,62,light,purple,'ЗАГРУЗКА ПРИ ПУСК',['импульс L · начальный код s по OP · лист 11']);
+  schemeBlock('next',44,700,430,62,light,purple,'ЛОГИКА ПЕРЕХОДОВ n₂n₁n₀',['R, J из F, C₈, ZQ, ZB, ENQ · лист 9']);
+  schemeBlock('state',494,700,430,62,light,purple,'РЕГИСТР СОСТОЯНИЯ s₂s₁s₀',['3 D-триггера · СБРОС → 000 · листы 3, 10']);
+  schemeBlock('load',944,700,452,62,light,purple,'ЗАГРУЗКА ПРИ ПУСК',['импульс L · начальный код s по OP · лист 11']);
   wire('M474 731 H494',purple);
   center(484,722,'n',13,'mono bold purple');
   wire('M559 700 V692 H1260 V685',purple);
@@ -1005,8 +1140,501 @@ function schemeMap() {
   text(516,812,'УСЛОВИЯ И ПЕРЕХОДЫ',19,'bold');
   ['C₈ — перенос АЛУ: запись, шаг V, переходы','ZQ = [Q = 0] · ZB = [B = 0] — лист 7','M = MUL∧¬ZQ · V = DIV∧¬ZB∧C₈','F₀…F₇ — дешифратор s₂s₁s₀ (лист 9)','n₂n₁n₀ — состояние на следующем такте'].forEach((line,index) => text(516,838+index*22,line,15));
   text(966,812,'СОСТОЯНИЕ И ВЫХОД',19,'bold');
-  ['ПУСК → импульс L: загрузка A, B (лист 11)','СБРОС → 000, NEG = 0, F÷ = 0','SEL = F₆ ∧ ¬ОСТ → MUX ответа (лист 10)','DONE = F₆ → BI индикаторов (лист 12)','NEG → светодиод знака «−» (лист 10)'].forEach((line,index) => text(966,838+index*22,line,15));
+  ['ПУСК → импульс L: загрузка A, B (лист 11)','СБРОС → 000, NEG = 0, F÷ = 0','SEL = F÷ ∧ ¬ОСТ → MUX ответа (лист 10)','DONE = F₆ → BI индикаторов (лист 12)','NEG → светодиод знака «−» (лист 10)'].forEach((line,index) => text(966,838+index*22,line,15));
   finish('scheme','Блоки подписаны номерами листов детальных схем. Побитовая логика и уровни сигналов 0/1 — в разделах «Комбинаторы · 0/1».');
+}
+
+const inspector = byId('inspector');
+const places = ['Единицы','Десятки','Сотни','Тысячи'];
+const blockDetails = {
+  swap:['inputs',8,'P и B → два переключателя на каждый бит → X и Y. SWAP меняет операнды местами.'],
+  complement:['inputs',8,'Y → дополнение до девяти → Z. Бит 1 проходит без изменений.'],
+  choose:['inputs',8,'Y, Z и SUB → выбор второго слагаемого T → Σ1.'],
+  sum:['sum',8,'X, T и входной перенос C → четыре полных сумматора → S и перенос K.'],
+  correction:['fix',8,'S и K → коррекция H. Сигнал H идёт на два входа Σ2 и в следующий разряд.'],
+  fix:['fix',8,'S + 0HH0 → цифра D. Перенос r₄ отбрасывается.'],
+  alu:['digit',8,'X и Y → выбор T, Σ1, коррекция и Σ2 → D. C₀ = SUB. При выборе «Все» перенос C соединяет соседние разряды.'],
+  memory:['memory',8,'D → выбор по WP → загрузка по L → два каскада памяти → P. При CLK = 0 входной каскад открыт.'],
+  operand:['load',4,'Вход B → загрузка по L → два каскада памяти → B. До нового пуска регистр хранит значение.'],
+  counter:['counter',4,'Q → проверка предела, шаг и коррекция → загрузка → память Q. В режиме «Все» видна передача разрешения e в следующий разряд.'],
+  output:['memory',8,'F÷ и ОСТ → SEL. По SEL выбирается P или Q для каждого бита ответа O.'],
+  decoder:['display',8,'Код 8421 → дешифратор → разрешение DONE для каждого сегмента a…g.'],
+  display:['display',8,'Выходы дешифратора → резисторы R → сегменты с общим катодом. Знак и ошибка общие для всех разрядов.'],
+  zero:['enable',0,'Все 16 бит каждого числа → дерево ИЛИ → инверсия → признаки нуля ZQ и ZB.'],
+  step:['enable',0,'Состояние, признаки нуля и перенос C₈ → шаг умножения M или деления V.'],
+  write:['enable',0,'Шаги M, V и условия записи → разрешение счёта ENQ и записи WP.'],
+  mode:['enable',0,'Выходы дешифратора F → вычитание SUB, обмен SWAP и направление UP.'],
+  flags:['transitions',0,'Три бита состояния → восемь линий F. Активна ровно одна линия.'],
+  next:['transitions',0,'Состояние и условия → выбор перехода → входы регистра n₂n₁n₀.'],
+  state:['transitions',0,'Переход n или начальный код → сброс → три двухкаскадных триггера → состояние s.'],
+  controller:['fsm',0,'Условия и код загрузки → управление АЛУ, запись, переход и регистры состояния. Линии ↺ возвращают сохранённые значения.'],
+  load:['load',4,'До такта 0: ПУСК и OP → разрешение L и начальный код. A направляется в P или Q, B — в регистр B.']
+};
+function linkSheet(id) {
+  const sheet = byId(id).querySelector('svg');
+  byId('fullSheet').href = '#'+id;
+  byId('fullSheet').textContent = `Открыть лист ${sheet.dataset.page} →`;
+  byId('fullSheet').title = sheet.getAttribute('aria-label');
+}
+function showInputBits() {
+  const packed = inspector.dataset.block === 'A' ? run.input : run.operand;
+  const digit = nibble(packed,selected);
+  for (const button of byId('inputDigits').children) {
+    button.setAttribute('aria-pressed',Number(button.dataset.place) === selected);
+  }
+  const weights = [8,4,2,1].filter(weight => digit & weight);
+  const sum = weights.length > 1 ? weights.join(' + ')+' = ' : '';
+  byId('inputEquation').textContent = `${places[selected]}: ${bits(digit)} → ${sum}${digit}`;
+  byId('inputBits').innerHTML = [3,2,1,0].map(index => {
+    const value = (digit >> index) & 1;
+    return `<div><span>Бит ${index}</span><b class='${value ? 'one' : ''}'>${value}</b><span>Вес ${1<<index}</span><em>${inspector.dataset.block}[${4*selected+index}]</em></div>`;
+  }).join('');
+}
+function showInput(key) {
+  const packed = key === 'A' ? run.input : run.operand;
+  byId('blockTitle').textContent = `Вход ${key} = ${digits(packed)}`;
+  byId('inputDigits').innerHTML = [3,2,1,0].map(index => {
+    const digit = nibble(packed,index);
+    return `<button data-place='${index}'>${places[index]}<strong>${digit}</strong><span class='mono'>${bits(digit)}</span></button>`;
+  }).join('');
+  const target = key === 'A' ? 'в P или Q' : 'в регистр B';
+  byId('inputNote').textContent = `Выберите цифру. Её 4 бита идут по шине ${key} прямо в блок загрузки, без логических элементов. По ПУСК они записываются ${target}.`;
+  byId('blockHint').textContent = '4 разряда × 4 бита = 16 бит';
+  showInputBits();
+  linkSheet('load');
+}
+function blockNetwork(key,place) {
+  const frame = run.frames[tick];
+  const {cells,action,controls,transitions,load} = blockSignals;
+  const {flags,high,middle,low} = transitions;
+  const cell = cells[place];
+  const word = (name,value) => four(index => tap(name,value,index));
+  const bus = (name,signals) => Object.fromEntries(signals.map((signal,index) => [name+subDigits[index],signal]));
+  const acc = word('P',nibble(frame.acc,place));
+  const operand = word('B',nibble(run.operand,place));
+  const counter = word('Q',nibble(frame.counter,place));
+  const clock = pin('CLK',0);
+  const pulse = pin('L',0);
+  const zero = pin('0',0);
+  const boundary = new Set(['ZQ','ZB']);
+  const sources = new Map();
+  function store(data,current,initial,index,reset=false) {
+    const input = choose(data,initial,pulse);
+    const ready = reset ? AND(input,NOT(pin('СБРОС',0))) : input;
+    const held = pin('M'+subDigits[index],ready.value);
+    const master = choose(ready,held,clock);
+    const output = choose(current,master,clock);
+    held.feedback = master;
+    current.feedback = output;
+    return output;
+  }
+  function add(first,second,carry,prefix) {
+    const sum = first.map((signal,index) => {
+      const stage = fullAdder(signal,second[index],carry);
+      carry = linked(prefix+subDigits[index+1],stage.next);
+      return stage.sum;
+    });
+    return {sum,carry};
+  }
+  function outputs() {
+    const first = word('X',cell.first);
+    const second = word('Y',cell.second);
+    const subtract = pin('SUB',action.subtract);
+    const swap = pin('SWAP',action.swap);
+    const inputCarry = pin('C'+subDigits[place],cell.carry);
+    const carryName = 'C'+subDigits[place+1];
+    const mask = correct => [zero,correct,correct,zero];
+    const stateCode = stateNames.indexOf(frame.state);
+    const remainder = byId('remainder').getAttribute('aria-pressed') === 'true';
+    const select = AND(pin('F÷',run.operation === 'DIV'),NOT(pin('ОСТ',remainder)));
+    const modes = {SUB:controls.subtract,SWAP:statePin(frame,3),UP:statePin(frame,5)};
+    const writes = {ENQ:controls.enable,WP:controls.write};
+    const next = {'n₂':high,'n₁':middle,'n₀':low};
+    function stateRegister() {
+      const initial = stateNames.indexOf(run.frames[0].state);
+      return bus('s',[low,middle,high].map((signal,index) => {
+        const current = tap('s',stateCode,index);
+        const data = key === 'controller' ? signal : pin(signal.name,signal.value);
+        sources.set(current.name,current);
+        return store(data,current,tap('sнач',initial,index),index,true);
+      }));
+    }
+    switch (key) {
+      case 'swap': return {
+        ...bus('X',four(index => choose(acc[index],operand[index],swap))),
+        ...bus('Y',four(index => choose(operand[index],acc[index],swap)))
+      };
+      case 'complement': return bus('Z',complementGates(second));
+      case 'choose': return bus('T',second.map((signal,index) => choose(signal,tap('Z',9-cell.second,index),subtract)));
+      case 'sum': {
+        const stage = add(first,word('T',cell.operand),inputCarry,'c');
+        return {...bus('S',stage.sum),K:stage.carry};
+      }
+      case 'correction': {
+        const correct = correctionGate(word('S',cell.sum),pin('K',cell.binaryCarry));
+        return {H:correct,[carryName]:correct};
+      }
+      case 'fix': {
+        const stage = add(word('S',cell.sum),mask(pin('H',cell.correct)),zero,'r');
+        return {...bus('D',stage.sum),'r₄':stage.carry};
+      }
+      case 'alu': {
+        const inverted = complementGates(second);
+        const term = second.map((signal,index) => choose(signal,inverted[index],subtract));
+        const raw = add(first,term,inputCarry,'c');
+        const correct = linked('H',correctionGate(raw.sum,raw.carry));
+        const fixed = add(raw.sum,mask(correct),zero,'r');
+        return {...bus('D',fixed.sum),[carryName]:correct,'r₄':fixed.carry};
+      }
+      case 'operand': return bus('B',operand.map((signal,index) => store(signal,signal,tap('ВхB',nibble(run.operand,place),index),index)));
+      case 'memory': {
+        const write = pin('WP',action.write);
+        return bus('P',acc.map((signal,index) => {
+          const data = choose(signal,tap('D',cell.digit,index),write);
+          return store(data,signal,tap('Pнач',nibble(run.frames[0].acc,place),index),index);
+        }));
+      }
+      case 'counter': {
+        const up = pin('UP',frame.state === 'DIV');
+        let enabled = action.up || action.down;
+        for (let lower=0; lower<place; lower++) enabled = enabled && nibble(frame.counter,lower) === (up.value ? 9 : 0);
+        const step = counterStep(counter,up,pin(place ? 'e'+subDigits[place] : 'ENQ',enabled));
+        const bits = step.rows.map(({corrected},index) => store(corrected,counter[index],tap('Qнач',nibble(run.frames[0].counter,place),index),index));
+        return {...bus('Q',bits),['e'+subDigits[place+1]]:step.wrap};
+      }
+      case 'output': return {SEL:select,...bus('O',acc.map((signal,index) => choose(signal,place < 4 ? counter[index] : zero,select)))};
+      case 'decoder':
+      case 'display': {
+        const done = pin('DONE',frame.state === 'DONE');
+        const segments = segmentLogic(nibble(select.value ? frame.counter : frame.acc,place));
+        const leds = {};
+        for (const [name,source] of Object.entries(segments)) leds[name] = AND(source,done);
+        if (key === 'decoder') return leds;
+        const lamp = signal => logicGate('R',signal.value,signal);
+        const outputs = {};
+        for (const [name,source] of Object.entries(leds)) outputs['LED '+name] = lamp(pin(name,source.value));
+        outputs['LED −'] = lamp(AND(done,pin('NEG',frame.negative)));
+        outputs['LED ERR'] = lamp(pin('ERR',frame.state === 'ERR'));
+        return outputs;
+      }
+      case 'zero': {
+        const detect = (name,value) => NOT(any4(four(index => any4(four(bit => pin(`${name}[${4*index+bit}]`,(value >>> (4*index+bit)) & 1))))));
+        return {ZQ:detect('Q',frame.counter),ZB:detect('B',run.operand)};
+      }
+      case 'step': return {M:controls.down,V:controls.up};
+      case 'write':
+        boundary.add('M').add('V');
+        return writes;
+      case 'mode': return modes;
+      case 'flags': return Object.fromEntries(flags.map((signal,index) => [signal.name+' '+stateNames[index],signal]));
+      case 'next':
+        boundary.add('ENQ');
+        flags.forEach(flag => boundary.add(flag.name));
+        return next;
+      case 'state': return stateRegister();
+      case 'controller': {
+        flags.forEach(flag => sources.set(flag.name,flag));
+        const sign = pin('NEG',frame.negative);
+        const negative = store(OR(sign,flags[3]),sign,zero,3,true);
+        const divide = pin('F÷',run.operation === 'DIV');
+        const division = store(divide,divide,pin('F÷нач',divide.value),4,true);
+        sources.set('F÷',divide);
+        return {...modes,...writes,...next,...stateRegister(),NEG:negative,'F÷':division,SEL:select,DONE:flags[6],ERR:flags[7]};
+      }
+      case 'load': {
+        const input = word('A',nibble(run.input,place));
+        const normal = NOT(load.multiply);
+        return {L:load.pulse,'F÷':load.divide,'s₂':load.stateHigh,'s₁':load.stateMiddle,'s₀':load.stateLow,
+          ...bus('Pнач',input.map(signal => AND(signal,normal))),...bus('Qнач',input.map(signal => AND(signal,load.multiply))),
+          ...bus('Bнач',word('ВхB',nibble(run.operand,place)))};
+      }
+    }
+  }
+  return {outputs:outputs(),boundary,sources};
+}
+function networkLayout({outputs,boundary,sources}) {
+  const nodes = [];
+  const seen = new Map();
+  const feedback = [];
+  let gateCount = 0;
+  function add(label,value,inputs,kind) {
+    const layer = inputs.length ? 1+Math.max(...inputs.map(input => input.layer)) : 0;
+    const item = {id:nodes.length,label,value,inputs,kind,layer,targets:[]};
+    nodes.push(item);
+    inputs.forEach(input => input.targets.push(item));
+    return item;
+  }
+  function visit(signal) {
+    if (signal.source && !boundary.has(signal.name)) {
+      const origin = visit(signal.source);
+      if (origin.kind === 'gate') origin.alias = signal.name;
+      return origin;
+    }
+    if (sources.has(signal.name) && sources.get(signal.name) !== signal) return visit(sources.get(signal.name));
+    const key = signal.op ? signal : signal.name;
+    if (seen.has(key)) return seen.get(key);
+    const inputs = signal.op ? signal.inputs.map(visit) : [];
+    const item = add(signal.op || signal.name,signal.value,inputs,signal.op ? 'gate' : 'input');
+    if (signal.op) item.number = ++gateCount;
+    if (signal.feedback) feedback.push({item,signal:signal.feedback});
+    seen.set(key,item);
+    return item;
+  }
+  const ends = Object.entries(outputs).map(([label,signal]) => [label,visit(signal)]);
+  const last = 1+Math.max(...nodes.map(item => item.layer));
+  for (const [label,source] of ends) add(label,source.value,[source],'output').layer = last;
+  feedback.forEach(({item,signal},index) => {
+    item.returnFrom = seen.get(signal);
+    item.returnFrom.returnTo = item;
+    item.track = index;
+  });
+  const layers = Array.from({length:last+1},() => []);
+  for (const item of nodes) {
+    layers[item.layer].push(item);
+    item.origin = item;
+    item.routes = [];
+    item.parents = [];
+  }
+  for (const item of nodes) {
+    for (const source of item.inputs) {
+      let previous = source;
+      for (let layer=source.layer+1; layer<item.layer; layer++) {
+        if (!previous.through) {
+          previous.through = {layer,origin:source,parents:[previous],routes:[]};
+          layers[layer].push(previous.through);
+          previous.routes.push(previous.through);
+        }
+        previous = previous.through;
+      }
+      previous.routes.push(item);
+      item.parents.push(previous);
+    }
+  }
+  const ranks = Array.from(layers.keys());
+  const order = items => items.forEach((item,index) => item.rank = index);
+  layers.forEach(order);
+  for (let pass=0; pass<4; pass++) {
+    const neighbors = pass%2 ? 'routes' : 'parents';
+    for (const index of pass%2 ? ranks.slice().reverse() : ranks) {
+      const items = layers[index];
+      for (const item of items) {
+        const adjacent = item[neighbors];
+        item.score = adjacent.length ? adjacent.reduce((total,node) => total+node.rank,0)/adjacent.length : item.rank;
+      }
+      items.sort((first,second) => first.score-second.score);
+      order(items);
+    }
+  }
+  const rows = Math.max(...layers.map(items => items.length));
+  const top = 54 + feedback.length*10;
+  let left = 22 + feedback.length*10;
+  for (const [index,items] of layers.entries()) {
+    const width = index === last ? 128 : index === 0 ? 106 : 82;
+    for (const [rank,item] of items.entries()) {
+      item.left = left;
+      item.right = left+width;
+      const row = items.length === 1 ? rows-1 : Math.round(2*rank*(rows-1)/(items.length-1));
+      item.level = top + row*31 + index%2*5;
+      item.lane = item.right + 18 + rank*9;
+    }
+    left += width + (index === last ? 22 : 36+items.length*9);
+  }
+  return {nodes,layers,gateCount,width:left,height:top+rows*62-18};
+}
+function connectPlaces(key) {
+  for (const [index,map] of diagrams.entries()) {
+    for (const node of map.nodes) node.mapIndex = index;
+    if (!index || (key !== 'alu' && key !== 'counter')) continue;
+    const name = (key === 'alu' ? 'C' : 'e')+subDigits[index];
+    const previous = diagrams[index-1];
+    const output = previous.nodes.find(node => node.kind === 'output' && node.label === name);
+    const input = map.nodes.find(node => node.kind === 'input' && node.label === name);
+    output.targets.push(input);
+    input.inputs.push(output);
+    previous.outgoing = output;
+    map.incoming = input;
+  }
+}
+function networkSvg(map,index) {
+  const {width,height,layers,nodes} = map;
+  let paths = '';
+  let boxes = '';
+  for (const items of layers) {
+    for (const item of items) {
+      const {left,right,level,lane,origin} = item;
+      const color = signalColor(origin);
+      const start = item === origin ? right : left;
+      let route = `M${start} ${level} H${lane}`;
+      const levels = [level];
+      let marks = '';
+      for (const target of item.routes) {
+        const offset = target.parents.length === 2 ? (target.parents[0] === item ? -10 : 10) : 0;
+        const end = target.level+offset;
+        levels.push(end);
+        route += ` M${lane} ${end} H${target.left}`;
+        if (target.kind) marks += `<path d='M${target.left-7} ${end-4} l7 4 -7 4Z'/>`;
+      }
+      if (item.returnTo) {
+        const back = item.returnTo;
+        const track = 12+back.track*10;
+        levels.push(track);
+        route += ` M${lane} ${track} H${track} V${back.level} H${back.left}`;
+        marks += `<path d='M${back.left-7} ${back.level-4} l7 4 -7 4Z'/>`;
+      }
+      if (levels.length > 1) {
+        const min = Math.min(...levels);
+        const max = Math.max(...levels);
+        route += ` M${lane} ${min} V${max}`;
+        for (const branch of levels) {
+          if (branch > min && branch < max) marks += `<circle cx='${lane}' cy='${branch}' r='4'/>`;
+        }
+        paths += `<g data-line='${origin.id}'><path d='${route}' fill='none' stroke='white' stroke-width='6'/><path class='net' d='${route}' fill='none' stroke='${color}' stroke-width='2.5'/><g class='mark' fill='${color}'>${marks}</g></g>`;
+      }
+      if (!item.kind) continue;
+      const gate = item.kind === 'gate';
+      const label = (item.returnFrom ? '↺ ' : '')+item.label;
+      const fill = gate ? (item.value ? mint : light) : item.returnFrom ? lilac : 'white';
+      const tag = gate ? `G${item.number}${item.alias ? ' · '+item.alias : ''}` : item.kind === 'input' ? (item.returnFrom ? 'ОБРАТНАЯ СВЯЗЬ' : 'ВХОД') : 'ВЫХОД';
+      const subtitle = gate ? `${tag}: ${item.label}` : `${tag} ${item.label}`;
+      boxes += `<g transform='translate(${left} ${level})' class='mapNode' data-node='${item.id}' tabindex='0' role='button' aria-label='${subtitle} = ${item.value}'><title>${subtitle} = ${item.value}</title>
+        <text x='2' y='-22' font-size='11' class='small bold'>${tag}</text>
+        <rect x='0' y='-18' width='${right-left}' height='36' rx='7' stroke='${color}' stroke-width='1.8' fill='${fill}'/>
+        <text x='9' y='5' font-size='15' class='mono bold'>${label}</text>
+        <circle cx='${right-left-16}' cy='0' r='11' fill='${item.value ? teal : light}'/>
+        <text x='${right-left-16}' y='5' font-size='15' text-anchor='middle' class='mono bold ${item.value ? 'signal-one' : 'signal-zero'}'>${item.value}</text></g>`;
+    }
+  }
+  const {incoming,outgoing} = map;
+  const margin = incoming || outgoing ? 42 : 0;
+  if (margin) boxes += `<text x='22' y='-7' font-size='19' class='bold teal'>Разряд ${index} · 10${'⁰¹²³⁴⁵⁶⁷'[index]}</text>`;
+  if (outgoing) paths += `<g data-line='${outgoing.id}'><path class='net' d='M${outgoing.right} ${outgoing.level} H${width-5} V${height}' fill='none' stroke='${signalColor(outgoing)}' stroke-width='3'/></g>`;
+  if (incoming) paths += `<g data-line='${incoming.id}'><path class='net' d='M${width-5} -42 V-34 H5 V${incoming.level} H${incoming.left}' fill='none' stroke='${signalColor(incoming)}' stroke-width='3'/><path class='mark' d='M${incoming.left-8} ${incoming.level-5} l8 5 -8 5Z' fill='${signalColor(incoming)}'/></g>`;
+  return `<svg data-map='${index}' viewBox='0 ${-margin} ${width} ${height+margin}' role='group' aria-label='Карта соединений: ${nodes.length} узлов'>${paths}${boxes}</svg>`;
+}
+let diagrams = [], scale = 1;
+const traceHelp = 'Нажмите на узел или выберите выход. Точка — разветвление, без точки — пересечение. Карту можно перетаскивать.';
+function traceNode(event) {
+  if (event.type === 'click' && dragged) { dragged = false; return; }
+  if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+  const target = event.target.closest('[data-node]');
+  if (!target && event.type === 'keydown') return;
+  event.preventDefault();
+  pickNode(target && !target.classList.contains('picked') ? target : null);
+}
+function pickNode(target) {
+  byId('preview').querySelectorAll('.lit,.dim,.picked').forEach(element => element.classList.remove('lit','dim','picked'));
+  byId('trace').textContent = traceHelp;
+  byId('endpoint').value = '';
+  if (!target) return;
+  const svg = target.closest('svg');
+  const item = diagrams[svg.dataset.map].nodes[target.dataset.node];
+  const related = new Set([item]);
+  const lines = new Set();
+  function follow(node,direction) {
+    for (const other of node[direction]) {
+      lines.add(direction === 'inputs' ? other : node);
+      if (related.has(other)) continue;
+      related.add(other);
+      follow(other,direction);
+    }
+  }
+  follow(item,'inputs');
+  follow(item,'targets');
+  if (item.returnFrom) { lines.add(item.returnFrom); related.add(item.returnFrom); }
+  if (item.returnTo) { lines.add(item); related.add(item.returnTo); }
+  for (const section of byId('preview').querySelectorAll('[data-map]')) {
+    const {nodes} = diagrams[section.dataset.map];
+    if (!nodes.some(node => related.has(node))) continue;
+    for (const element of section.querySelectorAll('[data-line]')) element.classList.add(lines.has(nodes[element.dataset.line]) ? 'lit' : 'dim');
+    for (const element of section.querySelectorAll('[data-node]')) element.classList.toggle('dim',!related.has(nodes[element.dataset.node]));
+  }
+  target.classList.add('picked');
+  if (item.kind === 'output') byId('endpoint').value = `${svg.dataset.map}:${item.id}`;
+  const name = node => (node.number ? `G${node.number} ${node.label}` : node.label)+'='+node.value;
+  const from = item.returnFrom ? [item.returnFrom] : item.inputs;
+  const to = item.returnTo ? [...item.targets,item.returnTo] : item.targets;
+  const jumps = nodes => nodes.map(node => `<button data-jump='${node.mapIndex}:${node.id}'>${node.mapIndex === item.mapIndex ? '' : 'Разряд '+node.mapIndex+' · '}${name(node)}</button>`).join('');
+  byId('trace').innerHTML = [jumps(from),name(item),jumps(to)].filter(Boolean).join(' → ');
+}
+function jumpToNode(address) {
+  if (!address) return pickNode(null);
+  const [map,id] = address.split(':');
+  const preview = byId('preview');
+  const target = preview.querySelector(`[data-map='${map}'] [data-node='${id}']`);
+  pickNode(target);
+  const bounds = target.getBoundingClientRect();
+  const area = preview.getBoundingClientRect();
+  preview.scrollBy(bounds.left-area.left+(bounds.width-area.width)/2,bounds.top-area.top+(bounds.height-area.height)/2);
+}
+function zoomMap(value) {
+  const preview = byId('preview');
+  const fit = preview.clientWidth/Math.max(...diagrams.map(map => map.width));
+  scale = value === 'fit' ? Math.min(1.35,fit) : Math.max(Math.min(.2,fit),Math.min(2,value));
+  preview.querySelectorAll('[data-map]').forEach(svg => svg.style.width = diagrams[svg.dataset.map].width*scale+'px');
+  byId('fitMap').textContent = Math.round(scale*100)+' %';
+}
+function showCircuit(key,keepSelection=false) {
+  const frame = run.frames[tick];
+  const [sheet,count,description] = blockDetails[key];
+  byId('detailContext').textContent = description;
+  byId('detailTick').textContent = `${byId('ticks').textContent} · ${frame.state}`;
+  byId('detailPrev').disabled = tick === 0;
+  byId('detailNext').disabled = tick === run.frames.length-1;
+  const all = count && byId('detailPlace').value === 'all';
+  const indices = all ? Array.from({length:count},(_,index) => index) : [count ? selected : 0];
+  const picked = keepSelection && byId('preview').querySelector('.picked');
+  const mapIndex = picked && picked.closest('svg').dataset.map;
+  diagrams = indices.map(index => networkLayout(blockNetwork(key,index)));
+  connectPlaces(key);
+  byId('endpoint').innerHTML = `<option value=''>К выходу…</option>`+diagrams.map((map,index) => {
+    const options = map.nodes.filter(item => item.kind === 'output').map(item => `<option value='${index}:${item.id}'>${item.label} = ${item.value}</option>`).join('');
+    return all ? `<optgroup label='Разряд ${index}'>${options}</optgroup>` : options;
+  }).join('');
+  const banner = key === 'display' ? `<svg viewBox='37 173 829 173' style='width:100%;max-width:720px'><use href='#ledDigits'/></svg>` : '';
+  byId('preview').innerHTML = banner + diagrams.map((map,index) => {
+    const heading = all && !map.incoming && !map.outgoing ? `<h3>Разряд ${index} · 10${'⁰¹²³⁴⁵⁶⁷'[index]}</h3>` : '';
+    return heading+networkSvg(map,index);
+  }).join('');
+  const total = diagrams.reduce((sum,map) => sum+map.gateCount,0);
+  byId('blockHint').textContent = `Элементов на карте: ${total} · 1 — есть сигнал · 0 — нет сигнала`;
+  byId('trace').textContent = traceHelp;
+  linkSheet(sheet);
+  if (inspector.open) zoomMap(scale);
+  if (picked) pickNode(byId('preview').querySelector(`[data-map='${mapIndex}'] [data-node='${picked.dataset.node}']`));
+}
+function inspectBlock(event) {
+  const block = event.target.closest('[data-block]');
+  if (!block || (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ')) return;
+  event.preventDefault();
+  inspector.dataset.source = block.closest('article').id;
+  inspector.dataset.opener = block.dataset.block;
+  openBlock(block.dataset.block,block.getAttribute('aria-label'));
+}
+function openBlock(key,title) {
+  const input = key === 'A' || key === 'B';
+  const count = input ? 4 : blockDetails[key][1];
+  inspector.dataset.block = key;
+  if (count === 4 && selected >= 4) { selected = 0; render(tick); }
+  byId('inputDetail').hidden = !input;
+  byId('loadMap').hidden = !input;
+  byId('logicDetail').hidden = input;
+  if (input) {
+    inspector.style.removeProperty('--width');
+    showInput(key);
+  } else {
+    inspector.style.setProperty('--width','1220px');
+    byId('blockTitle').textContent = title;
+    const place = byId('detailPlace');
+    place.parentElement.hidden = count === 0;
+    place.innerHTML = Array.from(byId('place').options).slice(0,count).map(option => option.outerHTML).join('')+`<option value='all'>Все (${count})</option>`;
+    place.value = selected;
+    for (const id of ['detailTick','detailPrev','detailNext']) byId(id).hidden = key === 'load';
+    showCircuit(key);
+  }
+  if (!inspector.open) inspector.showModal();
+  else byId('closeBlock').focus();
+  if (!input) zoomMap(Math.max(.78,Math.min(1.12,byId('preview').clientWidth/diagrams[0].width)));
+  inspector.scrollTop = byId('preview').scrollTop = byId('preview').scrollLeft = 0;
 }
 
 function explain(frame, action) {
@@ -1040,15 +1668,16 @@ function render(position) {
   if (remainder.disabled) remainder.setAttribute('aria-pressed','false');
   byId('result').textContent = `${run.expression} = ${run.answer}`;
   byId('explain').textContent = `${frame.state} · ${explain(frame,action)}`;
+  schemeMap();
   datapath(frame,action);
   digitSheet(cells,action);
   controlSheet(frame);
-  logicSheets(frame,action,cells[selected]);
+  logicSheets(frame,action,cells);
+  if (inspector.open && !byId('logicDetail').hidden) showCircuit(inspector.dataset.block,true);
 }
 function calculate() {
   run = simulate(byId('first').value,byId('second').value,byId('op').value);
   render(0);
-  schemeMap();
 }
 byId('calc').onsubmit = event => { event.preventDefault(); calculate(); };
 byId('position').oninput = event => render(Number(event.target.value));
@@ -1066,6 +1695,65 @@ byId('place').innerHTML = Array.from({length:8},(_,index) => `<option value='${i
 byId('bit').innerHTML = four(index => `<option value='${index}'>${index} · вес ${1<<index}</option>`).join('');
 byId('place').onchange = event => { selected = Number(event.target.value); render(tick); };
 byId('bit').onchange = () => render(tick);
+byId('detailPlace').onchange = event => {
+  if (event.target.value === 'all') showCircuit(inspector.dataset.block);
+  else { pickNode(null); byId('place').onchange(event); }
+  byId('preview').scrollTop = 0;
+};
+byId('loadMap').onclick = () => openBlock('load','Загрузка по ПУСК');
+byId('endpoint').onchange = event => jumpToNode(event.target.value);
+byId('trace').onclick = event => {
+  if (event.target.dataset.jump) jumpToNode(event.target.dataset.jump);
+};
+let dragged = false;
+byId('preview').onpointerdown = event => {
+  dragged = false;
+  if (event.pointerType !== 'mouse' || event.button !== 0 || event.target.closest('[data-node]')) return;
+  const preview = event.currentTarget;
+  const left = preview.scrollLeft, top = preview.scrollTop;
+  preview.setPointerCapture(event.pointerId);
+  preview.onpointermove = move => {
+    const horizontal = event.clientX-move.clientX, vertical = event.clientY-move.clientY;
+    if (Math.abs(horizontal)+Math.abs(vertical) > 4) dragged = true;
+    if (dragged) preview.scrollTo(left+horizontal,top+vertical);
+  };
+  preview.onlostpointercapture = () => { preview.onpointermove = null; };
+};
+byId('preview').onclick = byId('preview').onkeydown = traceNode;
+function resizeMap(value) {
+  const picked = byId('preview').querySelector('.picked');
+  zoomMap(value);
+  if (picked) jumpToNode(picked.closest('svg').dataset.map+':'+picked.dataset.node);
+}
+byId('zoomIn').onclick = () => resizeMap(scale*1.25);
+byId('zoomOut').onclick = () => resizeMap(scale/1.25);
+byId('fitMap').onclick = () => resizeMap('fit');
+byId('detailPrev').onclick = byId('prev').onclick;
+byId('detailNext').onclick = byId('next').onclick;
+byId('inputDigits').onclick = event => {
+  const button = event.target.closest('[data-place]');
+  if (!button) return;
+  selected = Number(button.dataset.place);
+  showInputBits();
+  render(tick);
+};
+byId('closeBlock').onclick = byId('fullSheet').onclick = () => inspector.close();
+inspector.onclick = event => {
+  if (event.target !== inspector) return;
+  const bounds = inspector.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) inspector.close();
+};
+inspector.onclose = () => {
+  if (inspector.open) return;
+  diagrams = [];
+  byId('preview').replaceChildren();
+  const source = byId(inspector.dataset.source);
+  source.querySelector(`[data-block='${inspector.dataset.opener}']`).focus({preventScroll:true});
+};
+for (const id of ['scheme','path','digit']) {
+  byId(id).addEventListener('click',inspectBlock);
+  byId(id).addEventListener('keydown',inspectBlock);
+}
 byId('logicPrev').onclick = byId('prev').onclick;
 byId('logicNext').onclick = byId('next').onclick;
 byId('logicReset').onclick = byId('start').onclick;
