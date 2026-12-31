@@ -46,6 +46,11 @@ svg text { fill:#172e45 }
 #schemeView:active { cursor:grabbing }
 #schemeView svg { min-width:0; background:white; width:var(--zoom,100%); margin:auto }
 .bus { cursor:pointer; outline:none }
+.bus.before rect { fill:#dceeff; stroke:#2564a4; stroke-width:2 }
+.bus.before text,.before strong { fill:#184f87; color:#184f87 }
+.bus.after rect { fill:#bcf3e8; stroke:#00786f; stroke-width:2 }
+.bus.after text,.after strong { fill:#005e54; color:#005e54 }
+.bus.unused rect { stroke:#8497a8; stroke-width:2; stroke-dasharray:5 4 }
 .bus:is(:hover,:focus-visible,.active) rect { fill:#ffdfad; stroke:#ac5315 }
 .bus:is(:hover,:focus-visible,.active) text { fill:#803800 }
 .connection { cursor:pointer }
@@ -61,6 +66,14 @@ svg text { fill:#172e45 }
 #signalInfo small { display:block; color:#486077; overflow-wrap:anywhere }
 #signalInfo summary { cursor:pointer; color:#006c63; font-weight:600; margin-top:4px }
 #signalInfo details div { border-top:1px solid #dce6ed; padding:5px 0 }
+.nameFlow { display:grid; gap:4px; margin:6px 0; font-size:14px; line-height:1.4 }
+.nameFlow > div { padding:4px 7px; border-radius:5px; background:white }
+.nameFlow .before { border-left:4px solid #2564a4 }
+.nameFlow .selected { border-left:4px solid #ac5315; background:#fff4e6; color:#803800 }
+.nameFlow .after { border-left:4px solid #00786f }
+.nameFlow .unused { border-left:4px dashed #8497a8; color:#486077 }
+.nameFlow .mono { font-weight:700 }
+#nodeHistory .nameFlow { grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); background:#f1f6fa; padding:6px }
 #variables table { width:100%; border-collapse:collapse; text-align:left; font-size:13px }
 #variables th { color:#486077; padding:4px }
 #variables td { border-top:1px solid #dce6ed; padding:2px 4px; font-variant-numeric:tabular-nums }
@@ -1351,7 +1364,7 @@ function netValue(name,values,bit='') {
 let activeSignal = 'P', historyStart = 0;
 const blockNets = key => Array.from(nets.keys()).filter(name => nets.get(name).block === key);
 const blockName = key => atlasBlocks[key][0];
-function atlasMap(values) {
+function atlasMap(values,flow) {
   const width = 276, height = 202, gap = 112;
   const blocks = {};
   for (const [key,[title,column,row]] of Object.entries(atlasBlocks)) {
@@ -1395,16 +1408,19 @@ function atlasMap(values) {
     const lane = left-(side ? 0 : gap)+10+(gap-20)*(track+1)/(lanes.length+1);
     return {left,top,lane};
   }
-  const active = byId('variables').hidden ? '' : activeSignal;
-  const incoming = active ? signalInputs(active,values,tick) : [];
+  const active = flow ? activeSignal : '';
+  const incoming = flow ? flow.before.map(ref => ref.name) : [];
   const origin = active && nets.get(active).block;
   let paths = '', highlighted = '', boxes = '';
   for (const edge of bundles.values()) {
     const {source,target,names,channel,track} = edge;
     const start = location(edge.start), end = location(edge.end);
-    const picked = names.has(active) || (target.key === origin && incoming.some(name => names.has(name)));
-    const label = [...names].join(', ');
-    const signal = [...names].find(name => name === active || incoming.includes(name)) || [...names][0];
+    const from = target.key === origin ? incoming.filter(name => names.has(name)) : [];
+    const to = names.has(active) ? flow.after.filter(ref => nets.get(ref.name).block === target.key) : [];
+    const picked = from.length > 0 || to.length > 0;
+    const label = from.length ? `${from.map(name => flow.refs.get(name).label).join(', ')} → ${flow.current.label}`
+      : to.length ? `${flow.current.label} → ${to.map(ref => ref.label).join(', ')}` : [...names].join(', ');
+    const signal = from[0] || (names.has(active) ? active : [...names][0]);
     const color = picked ? amber : source.row > 1 || source.key === 'mode' ? purple : teal;
     let route = `M${start.left} ${start.top}`;
     if (channel === undefined) route += ` H${(start.left+end.left)/2} V${end.top}`;
@@ -1413,7 +1429,9 @@ function atlasMap(values) {
       route += ` H${start.lane} V${level} H${end.lane} V${end.top}`;
     }
     route += ` H${end.left}`;
-    const line = `<g class='connection${picked ? ' active' : ''}' data-signal='${signal}'><title>${source.title} → ${target.title}: ${label}</title>
+    const ref = flow?.refs.get(signal);
+    const attrs = ref && picked ? `data-at='${ref.position}' data-bit='${ref.bit}'` : '';
+    const line = `<g class='connection${picked ? ' active' : ''}' data-signal='${signal}' ${attrs}><title>${source.title} → ${target.title}: ${label}</title>
       <path d='${route}' stroke='white' stroke-width='9' fill='none'/><path class='route' d='${route}' stroke='${color}' stroke-width='3' marker-end='url(#atlas${color.slice(1)})' fill='none'/></g>`;
     if (picked) highlighted += line;
     else paths += line;
@@ -1431,13 +1449,17 @@ function atlasMap(values) {
       <path d='M1 43 V12 Q1 1 12 1 H${width-12} Q${width-1} 1 ${width-1} 12 V43Z' fill='${color}'/>
       <text x='15' y='29' font-size='21' class='bold signal-one'>${title}</text><text x='249' y='28' font-size='20' class='signal-one'>↗</text></g>`;
     names.forEach((name,index) => {
-      const value = netValue(name,values);
+      const ref = flow?.refs.get(name);
+      const value = ref ? ref.value : netValue(name,values);
       const line = index%rows;
-      const label = key === 'flags' && index < 8 ? name+' '+stateNames[index] : name;
-      const size = columns === 1 ? (rows <= 2 ? 22 : 18) : 15;
+      const prefix = ref?.role === 'before' ? '↑ ' : ref?.role === 'after' ? '↓ ' : '';
+      const label = ref ? prefix+ref.label : key === 'flags' && index < 8 ? name+' '+stateNames[index] : name;
+      const size = Math.min(columns === 1 ? (rows <= 2 ? 22 : 18) : 15, (span-23)/(.62*(label.length+value.length)));
       const inset = Math.min(42,step-4);
-      boxes += `<g class='bus${name === active ? ' active' : ''}' data-signal='${name}' transform='translate(${10+Math.floor(index/rows)*span} ${47+step*(line+.5)})' tabindex='0' role='button' aria-label='${name} = ${value}'>
-        <title>${name} = ${value} · история и связи</title><rect y='${-inset/2}' width='${span-4}' height='${inset}' rx='6' fill='${values[name] ? mint : light}'/>
+      const attrs = ref ? `data-at='${ref.position}' data-bit='${ref.bit}'` : '';
+      const hint = ref?.role === 'before' ? `${ref.label} → ${flow.current.label}` : ref?.role === 'after' ? `${flow.current.label} → ${ref.label}` : label;
+      boxes += `<g class='bus ${ref?.role || ''}' data-signal='${name}' ${attrs} transform='translate(${10+Math.floor(index/rows)*span} ${47+step*(line+.5)})' tabindex='0' role='button' aria-label='${label} = ${value}'>
+        <title>${hint} · ${ref?.label || name} = ${value}</title><rect y='${-inset/2}' width='${span-4}' height='${inset}' rx='6' fill='${values[name] ? mint : light}'/>
         <text x='6' y='${size*.33}' font-size='${size}' class='mono bold'>${label}</text>
         <text text-anchor='end' x='${span-11}' y='${size*.33}' font-size='${size}' class='mono bold ${values[name] ? 'teal' : 'small'}'>${value}</text></g>`;
     });
@@ -1481,6 +1503,152 @@ function sourceTick(name,position) {
   if (name === 'B' || name === 'F÷') return 0;
   return position;
 }
+function signalName(name,bit) {
+  if (bit === '') return name;
+  return nets.get(name).width <= 3 ? name+subDigits[bit] : `${name}[${bit}]`;
+}
+function localName(name,bit) {
+  const width = nets.get(name).width;
+  if (name === 'MIN') return 'LED −';
+  if (name.startsWith('LED·')) return name.replace('·',' ');
+  if (name === 'F÷нач') return 'F÷';
+  if (name === 'sнач') return bit === '' ? 's₂s₁s₀' : 's'+subDigits[bit];
+  if (bit !== '' && width >= 16) return `${name}${subDigits[bit%4]} · разряд ${Math.floor(bit/4)}`;
+  if (bit !== '' && width === 8) return `${name} · разряд ${bit}`;
+  return signalName(name,bit);
+}
+function directTransfer(input,output) {
+  switch (output) {
+    case 'Pнач': case 'Qнач': return input === 'A';
+    case 'Bнач': case 'B': return input === 'ВхB' || input === 'Bнач';
+    case 'P': return input === 'Pнач' || input === 'D';
+    case 'Q': return input === 'Qнач';
+    case 's': return input === 'n' || input === 'sнач';
+    case 'F÷': return input === 'F÷нач';
+    case 'X': case 'Y': case 'O': case 'T': return nets.get(input).width > 1;
+    case 'SWAP': case 'UP': case 'DONE': case 'ERR': case 'C₀': return true;
+    default: return input === 'H' && output.startsWith('C') || output.startsWith('LED·');
+  }
+}
+const portLinks = new Map();
+function blockPorts(key,place) {
+  const id = key+':'+place;
+  if (portLinks.has(id)) return portLinks.get(id);
+  const {nodes} = networkNodes(blockNetwork(key,place));
+  const ports = [];
+  for (const end of nodes.filter(node => node.kind === 'output')) {
+    const output = nodeSignal(key,end,place);
+    if (!output) continue;
+    const visited = new Set();
+    function collect(node) {
+      if (visited.has(node)) return;
+      visited.add(node);
+      const input = nodeSignal(key,node,place);
+      if (input && nets.get(output.name).inputs.includes(input.name)) {
+        ports.push({input,output});
+        return;
+      }
+      node.inputs.forEach(collect);
+    }
+    end.inputs.forEach(collect);
+  }
+  portLinks.set(id,ports);
+  return ports;
+}
+function adjacentBit(name,bit,other,backward) {
+  const input = backward ? other : name;
+  const output = backward ? name : other;
+  if (input === 'H' && /^C[₁-₈]$/.test(output)) {
+    const place = subDigits.indexOf(output[1])-1;
+    return backward ? place : bit === '' || bit === place ? '' : null;
+  }
+  if (directTransfer(input,output)) {
+    if (bit === '' || nets.get(input).width === 1) return '';
+    return bit < nets.get(other).width ? bit : null;
+  }
+  const key = nets.get(output).block;
+  if (!['sum','fix','correction','complement','decoder','next','flags','zero'].includes(key)) return '';
+  const width = nets.get(name).width;
+  if (bit === '' && width > 1) return '';
+  const place = !blockDetails[key][1] ? 0 : carries.includes(input) && bit === '' ? carries.indexOf(input)
+    : width >= 16 ? Math.floor(bit/4) : Number(bit);
+  if (bit === '' && !carries.includes(input) && blockDetails[key][1]) return '';
+  const matches = new Set();
+  for (const link of blockPorts(key,place)) {
+    if (link.input.name !== input || link.output.name !== output) continue;
+    const [source,target] = backward ? [link.output,link.input] : [link.input,link.output];
+    if (bit === '' || Number(source.bit) === bit) matches.add(target.bit);
+  }
+  if (!matches.size) return null;
+  return matches.size === 1 ? [...matches][0] : '';
+}
+function signalFlow(name,selectedBit,values) {
+  const bit = selectedBit === '' ? '' : Number(selectedBit);
+  const snapshots = new Map([[tick,values]]);
+  const refs = new Map();
+  function reference(signal,index,position,role) {
+    if (!snapshots.has(position)) snapshots.set(position,snapshot(position));
+    const label = signalName(signal,index)+(position === tick ? '' : ' · т.'+position);
+    const value = netValue(signal,snapshots.get(position),index);
+    const local = localName(signal,index);
+    const direct = role === 'before' ? directTransfer(signal,name) : directTransfer(name,signal);
+    const ref = {name:signal,bit:index,position,role,label,value,local,direct};
+    refs.set(signal,ref);
+    return ref;
+  }
+  const current = reference(name,bit,tick,'active');
+  const before = [], after = [], unused = [];
+  const at = sourceTick(name,tick);
+  for (const input of signalInputs(name,values,tick)) {
+    const index = adjacentBit(name,bit,input,true);
+    if (index === null) continue;
+    if (input === name) {
+      before.push({...current,position:at,label:signalName(name,bit)+' · т.'+at,value:netValue(name,snapshot(at),bit),direct:false});
+    } else before.push(reference(input,index,at,'before'));
+  }
+  for (const output of nets.get(name).targets) {
+    const index = adjacentBit(name,bit,output,false);
+    if (index === null) continue;
+    let position = tick;
+    let used = true;
+    if (nets.get(name).block === 'load' && name.endsWith('нач')) position = 0;
+    else if (name === 'L') used = false;
+    else if (['P','Q','s','NEG'].includes(output)) {
+      used = !!run.frames[tick+1] && (output === 'P' ? values.WP : output === 'Q' ? values.ENQ : true);
+      if (used) position++;
+    } else if (['X','Y','T','O','Pнач','Qнач'].includes(output) && nets.get(name).width > 1) {
+      used = signalInputs(output,values,tick).includes(name);
+    }
+    const ref = reference(output,index,position,used ? 'after' : 'unused');
+    (used ? after : unused).push(ref);
+  }
+  return {current,before,after,unused,refs};
+}
+function flowMarkup({current,before,after,unused}) {
+  function local(ref) {
+    return ref.local === signalName(ref.name,ref.bit) ? '' : ` <small>на схеме: ${ref.local}</small>`;
+  }
+  function group(items) {
+    const groups = new Map();
+    for (const ref of items) {
+      const block = nets.get(ref.name).block;
+      const link = `<button data-signal='${ref.name}' data-bit='${ref.bit}' data-at='${ref.position}'>${ref.label}</button>${local(ref)}`;
+      groups.set(block,(groups.get(block) || '')+link);
+    }
+    return [...groups].map(([block,links]) => `${blockName(block)} ${links}`).join('<br>');
+  }
+  function section(items,role,transfer,computed,empty) {
+    const direct = group(items.filter(ref => ref.direct));
+    const logic = group(items.filter(ref => !ref.direct));
+    const rows = [direct && `<strong>${transfer}:</strong> ${direct}`,logic && `<strong>${computed}:</strong> ${logic}`];
+    return `<div class='${role}'>${rows.filter(Boolean).join('<br>') || empty}</div>`;
+  }
+  return `<div class='nameFlow'>
+    ${section(before,'before','↑ Было','↑ Вычислено из','Начало пути: вход или константа')}
+    <div class='selected'><strong>Выбрано:</strong> ${blockName(nets.get(current.name).block)} <span class='mono'>${current.label}</span>${local(current)}</div>
+    ${section(after,'after','↓ Стало','↓ Участвует в расчёте',unused.length ? 'Нет передачи' : 'Конечный выход')}
+    ${unused.length ? `<div class='unused'>Не передаётся на этом такте: ${group(unused)}</div>` : ''}</div>`;
+}
 function signalPaths(name,values) {
   const snapshots = new Map([[tick,values]]);
   const queue = [[{name,position:tick}]];
@@ -1508,19 +1676,12 @@ function signalPaths(name,values) {
   }
   return paths;
 }
-function signalInfo(values) {
+function signalInfo(values,flow) {
   const name = activeSignal;
   const net = nets.get(name);
   const at = sourceTick(name,tick);
   const source = signalInputs(name,values,tick);
   const paths = signalPaths(name,values);
-  const from = source.map(input => `${blockName(nets.get(input).block)} ${signalLink(input,at)}`).join(' · ');
-  const targets = new Map();
-  for (const target of net.targets) {
-    const key = nets.get(target).block;
-    targets.set(key,(targets.get(key) || '')+signalLink(target));
-  }
-  const outputs = [...targets].map(([key,links]) => blockName(key)+' '+links).join(' · ');
   const other = net.inputs.filter(input => !source.includes(input)).map(input => signalLink(input)).join('');
   const origin = paths.map(([input]) => blockName(nets.get(input.name).block)+' '+signalLink(input.name,input.position)).join(' · ');
   const chains = paths.map(path => '<div>'+path.map(({name,position},index) => {
@@ -1537,8 +1698,8 @@ function signalInfo(values) {
   const title = net.block === 'io' ? blockName(net.block) : `<button data-open='${net.block}'>${blockName(net.block)} ↗</button>`;
   const expanded = byId('signalInfo').querySelector('details')?.open;
   byId('signalInfo').innerHTML = `<b>Источник:</b> ${title}${code}<small>${format} · ${net.width} бит · ${binary}</small>
-    <div><b>Получено из:</b> ${from || 'внешний вход'}</div>${other ? `<div>Другие входы: ${other}</div>` : ''}
-    <div><b>Идёт в:</b> ${outputs || 'конечный выход'}</div><div><b>Начало пути:</b> ${origin}</div><small>${note}</small>
+    ${flowMarkup(flow)}${other ? `<div>Другие входы: ${other}</div>` : ''}
+    <div><b>Начало пути:</b> ${origin}</div><small>${note}</small>
     ${source.length ? `<details ${expanded ? 'open' : ''}><summary>Пути от входов</summary><small>По одному пути для каждого входа. Многоточие — такты в регистре.</small>${chains}</details>` : ''}`;
 }
 function signalList(values) {
@@ -1547,14 +1708,21 @@ function signalList(values) {
   let rows = '';
   for (const [name,net] of nets) {
     const block = blockName(net.block);
-    if (!normalize(name+' '+block).includes(query)) continue;
+    if (!normalize(name+' '+block).includes(query)) {
+      if (net.width === 1) continue;
+      const bit = Array.from({length:net.width},(_,index) => index).find(index =>
+        [normalize(name)+index,normalize(name)+`[${index}]`].includes(query));
+      if (bit === undefined) continue;
+      rows += `<tr><td><button data-signal='${name}' data-bit='${bit}'>${signalName(name,bit)}</button></td><td class='mono'>${netValue(name,values,bit)}</td><td>${block}</td></tr>`;
+      continue;
+    }
     rows += `<tr class='${name === activeSignal ? 'current' : ''}'><td>${signalLink(name)}</td><td class='mono'>${netValue(name,values)}</td><td>${block}</td></tr>`;
   }
   byId('signalList').innerHTML = rows ? `<table><thead><tr><th>Сигнал</th><th>Значение</th><th>Блок</th></tr></thead><tbody>${rows}</tbody></table>` : 'Нет совпадений';
 }
 function signalHistory(values) {
   const bit = byId('signalBit').value;
-  const label = activeSignal+(bit === '' ? '' : `[${bit}]`);
+  const label = signalName(activeSignal,bit);
   byId('signalValue').textContent = `${label} = ${netValue(activeSignal,values,bit)}`;
   const end = Math.min(run.frames.length,historyStart+historySize);
   byId('earlier').disabled = historyStart === 0;
@@ -1566,11 +1734,10 @@ function signalHistory(values) {
   }
   byId('signalHistory').innerHTML = `<table><thead><tr><th>Такт</th><th>Состояние</th><th>${label}</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
-function updateScheme() {
+function updateScheme(bit) {
   if (byId('atlas').hidden && byId('variables').hidden) return;
   const values = snapshot(tick);
-  if (!byId('atlas').hidden) atlasMap(values);
-  if (byId('variables').hidden) return;
+  if (byId('variables').hidden) return atlasMap(values);
   const selector = byId('signalBit');
   if (selector.dataset.bus !== activeSignal) {
     selector.dataset.bus = activeSignal;
@@ -1578,18 +1745,21 @@ function updateScheme() {
     selector.hidden = width === 1;
     selector.innerHTML = `<option value=''>Вся шина</option>`+Array.from({length:width},(_,index) => `<option value='${index}'>Бит ${index}</option>`).join('');
   }
+  if (bit !== undefined) selector.value = bit;
+  const flow = signalFlow(activeSignal,selector.value,values);
+  if (!byId('atlas').hidden) atlasMap(values,flow);
   historyStart = Math.max(0,Math.min(tick-4,run.frames.length-historySize));
   signalList(values);
-  signalInfo(values);
+  signalInfo(values,flow);
   signalHistory(values);
 }
-function showVariables(show,name=activeSignal) {
+function showVariables(show,name=activeSignal,bit) {
   const width = schemeView.clientWidth;
   activeSignal = name;
   byId('variables').hidden = !show;
   byId('variablesMode').setAttribute('aria-pressed',show);
   if (schemeScale > 1 && width !== schemeView.clientWidth) zoomScheme(Math.max(1,schemeScale*width/schemeView.clientWidth));
-  updateScheme();
+  updateScheme(bit);
 }
 const places = ['Единицы','Десятки','Сотни','Тысячи'];
 const blockDetails = {
@@ -1978,20 +2148,59 @@ function traceNode(event) {
 }
 function nodeSignal(key,item,place) {
   const label = (item.alias || item.label).split(' ')[0];
+  if (item.kind === 'gate' && (!item.alias || key === 'counter' || key === 'decoder')) return null;
+  if (key === 'operand' && label.startsWith('ВхB')) return {name:'Bнач',bit:4*place+subDigits.indexOf(label.at(-1))};
   if (key === 'load' && label === 'F÷') return {name:'F÷нач'};
   if (key === 'display' && label === 'LED') {
     const lamp = item.label.split(' ')[1];
     return {name:lamp === '−' ? 'MIN' : 'LED·'+lamp,bit:lamp.length === 1 && lamp !== '−' ? place : ''};
   }
   if (nets.has(label)) return {name:label,bit:nets.get(label).width === 8 ? place : ''};
+  if (item.kind === 'gate' && !label.startsWith('n')) return null;
   const absolute = label.match(/^([BQ])\[(\d+)\]$/);
-  if (absolute) return {name:absolute[1],bit:absolute[2]};
+  if (absolute) return {name:absolute[1],bit:Number(absolute[2])};
   const suffix = subDigits.indexOf(label.at(-1));
   let name = label.slice(0,-1);
   if (key === 'load' && name === 's') name = 'sнач';
   if (suffix < 0 || !nets.has(name) || nets.get(name).width === 1) return null;
   const bit = suffix+(nets.get(name).width >= 16 ? 4*place : 0);
   return bit < nets.get(name).width ? {name,bit} : null;
+}
+function nodeLabel(item) {
+  if (!item.number) return item.label;
+  return `G${item.number} ${item.alias ? item.alias+' · ' : ''}${item.label}`;
+}
+function internalNames(item,key) {
+  const values = snapshot(tick);
+  const links = (direction) => {
+    const backward = direction === 'inputs';
+    const visited = new Set(), groups = new Map();
+    function visit(node) {
+      if (visited.has(node)) return;
+      visited.add(node);
+      const place = diagrams[node.mapIndex].place;
+      const signal = nodeSignal(key,node,place);
+      if (!signal || node.kind === 'gate') {
+        node[direction].forEach(visit);
+        return;
+      }
+      const flow = signalFlow(signal.name,signal.bit ?? '',values);
+      const refs = backward ? [flow.current] : flow.after;
+      for (const ref of refs) {
+        const block = blockName(nets.get(ref.name).block);
+        const label = backward ? ref.label : flow.current.label+' → '+ref.label;
+        if (!groups.has(block)) groups.set(block,new Set());
+        groups.get(block).add(`<button data-signal='${ref.name}' data-bit='${ref.bit}' data-at='${ref.position}'>${label}</button>`);
+      }
+    }
+    item[direction].forEach(visit);
+    return [...groups].map(([block,buttons]) => `${block} ${[...buttons].join('')}`).join('<br>');
+  };
+  const before = links('inputs'), after = links('targets');
+  return `<div class='nameFlow'>
+    <div class='before'><strong>↑ Входы:</strong> ${before || 'локальный сигнал'}</div>
+    <div class='selected'><strong>Внутри блока:</strong> ${byId('blockTitle').textContent} · <span class='mono'>${nodeLabel(item)}</span></div>
+    <div class='after'><strong>↓ Через выходы:</strong> ${after || 'нет передачи в другой блок'}</div></div>`;
 }
 function nodeHistory(item) {
   const key = inspector.dataset.block;
@@ -2008,7 +2217,11 @@ function nodeHistory(item) {
       content += `<button data-at='${position}' aria-pressed='${position === tick}'>${position} : ${node.value}</button>`;
     }
   }
-  if (signal) content += `<button data-signal='${signal.name}' data-bit='${signal.bit ?? ''}'>Связи ${signal.name} ↗</button>`;
+  if (signal) {
+    const flow = signalFlow(signal.name,signal.bit ?? '',snapshot(tick));
+    content += `<button data-signal='${signal.name}' data-bit='${flow.current.bit}'>Связи ${flow.current.label} ↗</button>`;
+    content += flowMarkup(flow);
+  } else content += internalNames(item,key);
   panel.innerHTML = content;
 }
 function pickNode(target) {
@@ -2042,7 +2255,7 @@ function pickNode(target) {
   }
   target.classList.add('picked');
   if (item.kind === 'output') byId('endpoint').value = `${svg.dataset.map}:${item.id}`;
-  const name = node => (node.number ? `G${node.number} ${node.label}` : node.label)+'='+node.value;
+  const name = node => nodeLabel(node)+'='+node.value;
   const from = item.returnFrom ? [item.returnFrom] : item.inputs;
   const to = item.returnTo ? [...item.targets,item.returnTo] : item.targets;
   const jumps = nodes => nodes.map(node => `<button data-jump='${node.mapIndex}:${node.id}'>${node.mapIndex === item.mapIndex ? '' : 'Разряд '+node.mapIndex+' · '}${name(node)}</button>`).join('');
@@ -2168,11 +2381,11 @@ function render(position) {
   byId('result').textContent = `${run.expression} = ${run.answer}`;
   byId('explain').textContent = `${frame.state} · ${explain(frame,action)}`;
   schemeMap();
-  updateScheme();
   datapath(frame,action);
   digitSheet(cells,action);
   controlSheet(frame);
   logicSheets(frame,action,cells);
+  updateScheme();
   if (inspector.open && !byId('logicDetail').hidden) showCircuit(inspector.dataset.block,true);
 }
 function calculate() {
@@ -2293,7 +2506,7 @@ byId('findSignal').oninput = () => {
   signalList(snapshot(tick));
   byId('signalList').scrollTop = 0;
 };
-byId('signalBit').onchange = () => signalHistory(snapshot(tick));
+byId('signalBit').onchange = () => updateScheme();
 byId('earlier').onclick = () => {
   historyStart = Math.max(0,historyStart-historySize);
   signalHistory(snapshot(tick));
@@ -2306,7 +2519,7 @@ function chooseSignal(event) {
   const target = event.target.closest('[data-signal],[data-at],[data-open]');
   if (!target || (event.type === 'keydown' && !['Enter',' '].includes(event.key))) return;
   event.preventDefault();
-  const {signal,at,open} = target.dataset;
+  const {signal,at,open,bit} = target.dataset;
   if (open) {
     inspector.dataset.source = 'variables';
     inspector.dataset.opener = open;
@@ -2315,27 +2528,26 @@ function chooseSignal(event) {
   }
   if (at !== undefined && Number(at) !== tick) render(Number(at));
   if (signal) {
-    showVariables(true,signal);
+    showVariables(true,signal,bit);
     if (event.type === 'keydown') byId('atlas').querySelector(`.bus[data-signal='${signal}']`)?.focus({preventScroll:true});
   }
 }
 byId('atlas').onclick = byId('atlas').onkeydown = byId('variables').onclick = chooseSignal;
-function inspectSignal(name,bit='') {
+function inspectSignal(name,bit='',at=tick) {
   inspector.close();
-  showVariables(true,name);
-  byId('signalBit').value = bit;
-  signalHistory(snapshot(tick));
+  if (Number(at) !== tick) render(Number(at));
+  showVariables(true,name,bit);
   byId('scheme').scrollIntoView();
 }
 byId('inspectSignals').onclick = () => {
   const key = inspector.dataset.block;
-  const signal = byId('nodeHistory').hidden ? null : byId('nodeHistory').querySelector('[data-signal]');
+  const signal = byId('nodeHistory').hidden ? null : byId('nodeHistory').querySelector(':scope > [data-signal]');
   if (signal) inspectSignal(signal.dataset.signal,signal.dataset.bit);
   else inspectSignal(key === 'alu' ? 'D' : blockNets(key)[0]);
 };
 byId('nodeHistory').onclick = event => {
   const {signal,bit,at} = event.target.dataset;
-  if (signal) inspectSignal(signal,bit);
+  if (signal) inspectSignal(signal,bit,at);
   else if (at !== undefined) render(Number(at));
 };
 byId('preview').onclick = byId('preview').onkeydown = traceNode;
